@@ -1,0 +1,22 @@
+apiVersion: plugin.halo.run/v1alpha1
+kind: Plugin
+metadata:
+  name: PluginSafeBox
+spec:
+  enabled: true
+  requires: ">=2.20.14"
+  version: "1.0.0"
+  author:
+    name: Lywq
+    website: https://blog.muyin.site
+  logo: logo.svg
+  settingName: plugin-safebox-settings
+  configMapName: plugin-safebox-config
+  repo: https://github.com/liuyiwuqing/halo-plugin-safe-box
+  issues: https://github.com/liuyiwuqing/halo-plugin-safe-box/issues
+  homepage: https://github.com/liuyiwuqing/halo-plugin-safe-box
+  displayName: "保险箱插件"
+  description: "通过规则和密码校验保护 Halo 附件访问。"
+  license:
+    - name: "GPL-3.0"
+      url: "https://www.gnu.org/licenses/gpl-3.0.html"

@@ -1,0 +1,2557 @@
+<script setup lang="ts">
+import {
+  Dialog,
+  IconAddCircle,
+  IconDeleteBin,
+  IconFolder,
+  IconLockPasswordLine,
+  IconRefreshLine,
+  IconRiPencilFill,
+  IconSearch,
+  Toast,
+  VButton,
+  VCard,
+  VEmpty,
+  VLoading,
+  VModal,
+  VPagination,
+  VStatusDot,
+  VSwitch,
+} from '@halo-dev/components'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import {
+  createSafeBoxRule,
+  deleteSafeBoxRule,
+  listSafeBoxRules,
+  previewSafeBoxRuleMatch,
+  type ListResult,
+  type SafeBoxRuleMatchPreview,
+  type SafeBoxRuleMatchPreviewItem,
+  type SafeBoxRule,
+  type SafeBoxRuleRequest,
+} from '@/api'
+import { updateSafeBoxRule } from '@/api'
+import {
+  buildRouteBreadcrumbs,
+  buildRouteRuleMatches,
+  buildRouteTreeRows,
+  displayPatterns,
+  normalizeRoutePattern,
+  routePathFromPattern,
+  type RouteRuleMatch,
+  type RouteTreeRow,
+} from './route-tree'
+
+type EnabledFilter = '' | 'true' | 'false'
+
+const RULE_LIST_SIZE = 500
+const ROUTE_RULE_PAGE_SIZE_OPTIONS = [5, 10, 20]
+
+interface RuleFormState {
+  name: string
+  displayName: string
+  description: string
+  enabled: boolean
+  pathPatternsText: string
+  password: string
+  priority: number
+  ttlSeconds: number
+}
+
+const defaultListResult = (): ListResult<SafeBoxRule> => ({
+  first: true,
+  hasNext: false,
+  hasPrevious: false,
+  page: 1,
+  size: RULE_LIST_SIZE,
+  total: 0,
+  totalPages: 0,
+  last: true,
+  items: [],
+})
+
+const rules = ref<ListResult<SafeBoxRule>>(defaultListResult())
+const loading = ref(false)
+const saving = ref(false)
+const deletingName = ref('')
+const togglingName = ref('')
+const batchDeleting = ref(false)
+const previewPath = ref('')
+const preview = ref<SafeBoxRuleMatchPreview | null>(null)
+const previewLoading = ref(false)
+const previewError = ref('')
+const modalVisible = ref(false)
+const editingRule = ref<SafeBoxRule | null>(null)
+const selectedRouteKey = ref('')
+const selectedRuleNames = ref<Set<string>>(new Set())
+const collapsedRouteKeys = ref<Set<string>>(new Set())
+const routeRulePage = ref(1)
+const routeRulePageSize = ref(ROUTE_RULE_PAGE_SIZE_OPTIONS[0])
+let previewTimer: ReturnType<typeof setTimeout> | undefined
+let previewRequestId = 0
+
+const query = reactive({
+  keyword: '',
+  enabled: '' as EnabledFilter,
+})
+
+const form = reactive<RuleFormState>({
+  name: '',
+  displayName: '',
+  description: '',
+  enabled: true,
+  pathPatternsText: '/upload/**',
+  password: '',
+  priority: 0,
+  ttlSeconds: 3600,
+})
+
+const isEditing = computed(() => !!editingRule.value)
+const rulesTotal = computed(() => rules.value.total || rules.value.items.length)
+const enabledRulesCount = computed(
+  () => rules.value.items.filter((rule) => rule.spec?.enabled !== false).length,
+)
+const disabledRulesCount = computed(() => rules.value.items.length - enabledRulesCount.value)
+const previewMatches = computed(() => preview.value?.matches || [])
+const previewFinalMatch = computed(() => previewMatches.value[0] || null)
+const hasPreviewInput = computed(() => !!previewPath.value.trim())
+const allRouteTreeRows = computed(() => buildRouteTreeRows(rules.value.items, new Set()))
+const routeTreeRows = computed(() => buildRouteTreeRows(rules.value.items, collapsedRouteKeys.value))
+const protectedRoutesCount = computed(() => allRouteTreeRows.value.filter((row) => row.rules.length).length)
+const isRuleListTruncated = computed(() => rules.value.total > rules.value.items.length)
+const selectedRouteRow = computed(() => {
+  if (!routeTreeRows.value.length) {
+    return null
+  }
+  const selectedRow = routeTreeRows.value.find((row) => row.key === selectedRouteKey.value)
+  return selectedRow || routeTreeRows.value.find((row) => row.rules.length) || routeTreeRows.value[0]
+})
+const selectedRouteRules = computed(() => selectedRouteRow.value?.rules || [])
+const selectedRouteRuleTotal = computed(() => selectedRouteRules.value.length)
+const selectedRouteRuleMatches = computed(() =>
+  selectedRouteRow.value
+    ? buildRouteRuleMatches(rules.value.items, selectedRouteRow.value.path)
+    : [],
+)
+const selectedRouteInheritedRuleMatches = computed(() =>
+  selectedRouteRuleMatches.value.filter((match) => match.inherited),
+)
+const selectedRouteInheritedRuleTotal = computed(() => selectedRouteInheritedRuleMatches.value.length)
+const selectedRouteEffectiveRuleTotal = computed(() => selectedRouteRuleMatches.value.length)
+const selectedRouteRuleNames = computed(() =>
+  selectedRouteRules.value.map(getRuleName).filter((name): name is string => !!name),
+)
+const selectedRouteSelectedNames = computed(() =>
+  selectedRouteRuleNames.value.filter((name) => selectedRuleNames.value.has(name)),
+)
+const selectedRouteSelectedCount = computed(() => selectedRouteSelectedNames.value.length)
+const isAllRouteRulesSelected = computed(
+  () =>
+    !!selectedRouteRuleNames.value.length &&
+    selectedRouteRuleNames.value.every((name) => selectedRuleNames.value.has(name)),
+)
+const selectedRouteChildCount = computed(() => selectedRouteRow.value?.childCount || 0)
+const selectedRouteBreadcrumbs = computed(() => buildRouteBreadcrumbs(selectedRouteRow.value?.path || '/'))
+const selectedRouteStatusText = computed(() =>
+  selectedRouteRow.value ? routeRowStatusText(selectedRouteRow.value) : '-',
+)
+const selectedRouteStatusState = computed(() =>
+  selectedRouteRow.value ? routeRowState(selectedRouteRow.value) : 'default',
+)
+const pagedSelectedRouteRules = computed(() => {
+  const start = (routeRulePage.value - 1) * routeRulePageSize.value
+  return selectedRouteRules.value.slice(start, start + routeRulePageSize.value)
+})
+
+function resetForm() {
+  Object.assign(form, {
+    name: '',
+    displayName: '',
+    description: '',
+    enabled: true,
+    pathPatternsText: '/upload/**',
+    password: '',
+    priority: 0,
+    ttlSeconds: 3600,
+  })
+}
+
+function openCreateRouteRule(row: RouteTreeRow | null = selectedRouteRow.value) {
+  editingRule.value = null
+  resetForm()
+  if (row) {
+    form.displayName = `${row.path} 规则`
+    form.pathPatternsText = row.path === '/' ? '/**' : row.path
+  }
+  modalVisible.value = true
+}
+
+function openEditModal(rule: SafeBoxRule) {
+  const spec = rule.spec || {}
+  editingRule.value = rule
+  Object.assign(form, {
+    name: rule.metadata?.name || '',
+    displayName: spec.displayName || '',
+    description: spec.description || '',
+    enabled: spec.enabled !== false,
+    pathPatternsText: (spec.pathPatterns || []).join('\n'),
+    password: '',
+    priority: spec.priority ?? 0,
+    ttlSeconds: spec.ttlSeconds ?? 3600,
+  })
+  modalVisible.value = true
+}
+
+function closeModal() {
+  if (saving.value) {
+    return
+  }
+  modalVisible.value = false
+}
+
+function normalizePatterns(value: string) {
+  return value
+    .split(/\r?\n|,/)
+    .map((item) => normalizeRoutePattern(item))
+    .filter(Boolean)
+    .filter((item, index, items) => items.indexOf(item) === index)
+}
+
+function buildRequest(): SafeBoxRuleRequest {
+  const request: SafeBoxRuleRequest = {
+    name: form.name || undefined,
+    displayName: form.displayName.trim(),
+    description: form.description.trim(),
+    enabled: form.enabled,
+    pathPatterns: normalizePatterns(form.pathPatternsText),
+    priority: Number(form.priority) || 0,
+    ttlSeconds: Number(form.ttlSeconds) || 3600,
+  }
+  if (form.password.trim()) {
+    request.password = form.password.trim()
+  }
+  return request
+}
+
+function validateForm(request: SafeBoxRuleRequest) {
+  const pathPatterns = request.pathPatterns || []
+  if (!request.displayName) {
+    Toast.warning('规则名称不能为空')
+    return false
+  }
+  if (!pathPatterns.length) {
+    Toast.warning('至少填写一个路径模式')
+    return false
+  }
+  if (!isEditing.value && !request.password) {
+    Toast.warning('创建规则时必须设置访问密码')
+    return false
+  }
+  if ((request.ttlSeconds || 0) < 60) {
+    Toast.warning('解锁有效期不能小于 60 秒')
+    return false
+  }
+  return true
+}
+
+async function fetchRules(options: { excludeNames?: string[] } = {}) {
+  loading.value = true
+  try {
+    const result = await listSafeBoxRules({
+      page: 1,
+      size: RULE_LIST_SIZE,
+      keyword: query.keyword.trim() || undefined,
+      enabled: query.enabled === '' ? '' : query.enabled === 'true',
+    })
+    rules.value = filterRuleListResult(result, options.excludeNames || [])
+    syncSelectedRouteState()
+  } catch (error) {
+    Toast.error(getErrorMessage(error, '加载保险箱规则失败'))
+  } finally {
+    loading.value = false
+  }
+}
+
+async function handleSearch() {
+  await fetchRules()
+}
+
+async function handleReset() {
+  query.keyword = ''
+  query.enabled = ''
+  await fetchRules()
+}
+
+async function handleSubmit() {
+  const request = buildRequest()
+  if (!validateForm(request)) {
+    return
+  }
+
+  saving.value = true
+  try {
+    if (isEditing.value) {
+      await updateSafeBoxRule(request)
+      Toast.success('规则已更新')
+    } else {
+      await createSafeBoxRule(request)
+      Toast.success('规则已创建')
+    }
+    modalVisible.value = false
+    await fetchRules()
+  } catch (error) {
+    Toast.error(getErrorMessage(error, '保存规则失败'))
+  } finally {
+    saving.value = false
+  }
+}
+
+async function handleToggle(rule: SafeBoxRule, enabled: boolean) {
+  const name = rule.metadata?.name
+  const spec = rule.spec
+  if (!name || !spec?.displayName) {
+    Toast.error('规则数据不完整，无法更新启用状态')
+    return
+  }
+
+  togglingName.value = name
+  try {
+    await updateSafeBoxRule({
+      name,
+      displayName: spec.displayName,
+      description: spec.description || '',
+      enabled,
+      pathPatterns: spec.pathPatterns || [],
+      priority: spec.priority ?? 0,
+      ttlSeconds: spec.ttlSeconds ?? 3600,
+    })
+    Toast.success(enabled ? '规则已启用' : '规则已停用')
+    await fetchRules()
+  } catch (error) {
+    Toast.error(getErrorMessage(error, '更新启用状态失败'))
+  } finally {
+    togglingName.value = ''
+  }
+}
+
+function confirmDelete(rule: SafeBoxRule) {
+  const name = rule.metadata?.name
+  const displayName = rule.spec?.displayName || name
+  if (!name) {
+    Toast.error('规则资源名不存在，无法删除')
+    return
+  }
+
+  Dialog.warning({
+    title: '删除保险箱规则',
+    description: `确认删除「${displayName}」？删除后匹配的附件路径将不再要求密码。`,
+    confirmText: '删除',
+    cancelText: '取消',
+    confirmType: 'danger',
+    showCancel: true,
+    onConfirm: () => {
+      void handleDelete(name)
+    },
+  })
+}
+
+async function handleDelete(name: string) {
+  deletingName.value = name
+  try {
+    await deleteSafeBoxRule(name)
+    await refreshRulesAfterDelete([name])
+    Toast.success('规则已删除')
+  } catch (error) {
+    Toast.error(getErrorMessage(error, '删除规则失败'))
+  } finally {
+    deletingName.value = ''
+  }
+}
+
+function confirmBatchDelete() {
+  const names = selectedRouteSelectedNames.value
+  if (!names.length) {
+    Toast.warning('请先选择要删除的规则')
+    return
+  }
+
+  Dialog.warning({
+    title: '批量删除保险箱规则',
+    description: `确认删除当前路径下选中的 ${names.length} 条规则？删除后匹配的附件路径将不再要求这些规则的密码。`,
+    confirmText: '删除',
+    cancelText: '取消',
+    confirmType: 'danger',
+    showCancel: true,
+    onConfirm: () => {
+      void handleBatchDelete(names)
+    },
+  })
+}
+
+async function handleBatchDelete(names: string[]) {
+  if (!names.length) {
+    return
+  }
+
+  batchDeleting.value = true
+  try {
+    const results = await Promise.allSettled(names.map((name) => deleteSafeBoxRule(name)))
+    const deletedNames = names.filter((_, index) => results[index]?.status === 'fulfilled')
+    await refreshRulesAfterDelete(deletedNames)
+    if (deletedNames.length === names.length) {
+      Toast.success(`已删除 ${deletedNames.length} 条规则`)
+    } else {
+      Toast.error(`已删除 ${deletedNames.length} 条规则，${names.length - deletedNames.length} 条删除失败`)
+    }
+  } catch (error) {
+    Toast.error(getErrorMessage(error, '批量删除规则失败'))
+  } finally {
+    batchDeleting.value = false
+  }
+}
+
+async function refreshRulesAfterDelete(names: string[]) {
+  if (!names.length) {
+    return
+  }
+  removeRulesFromList(names)
+  removeSelectedRuleNames(names)
+  syncSelectedRouteState()
+  await fetchRules({ excludeNames: names })
+}
+
+function removeRulesFromList(names: string[]) {
+  if (!names.length) {
+    return
+  }
+  rules.value = filterRuleListResult(rules.value, names)
+}
+
+function filterRuleListResult(result: ListResult<SafeBoxRule>, names: string[]) {
+  if (!names.length) {
+    return result
+  }
+
+  const nameSet = new Set(names)
+  const items = result.items.filter((rule) => !nameSet.has(getRuleName(rule)))
+  const removedCount = result.items.length - items.length
+  if (!removedCount) {
+    return {
+      ...result,
+      items,
+    }
+  }
+
+  const size = Math.max(1, result.size || RULE_LIST_SIZE)
+  const total = Math.max(items.length, (result.total || result.items.length) - removedCount)
+  return {
+    ...result,
+    items,
+    total,
+    totalPages: Math.ceil(total / size),
+    size,
+  }
+}
+
+function syncSelectedRouteState() {
+  if (selectedRouteKey.value && !routeTreeRows.value.some((row) => row.key === selectedRouteKey.value)) {
+    selectedRouteKey.value = ''
+    routeRulePage.value = 1
+    clearSelectedRuleNames()
+  }
+  normalizeRouteRulePage()
+}
+
+function getErrorMessage(error: unknown, fallback: string) {
+  if (typeof error === 'object' && error !== null && 'response' in error) {
+    const response = (error as { response?: { data?: { detail?: string; message?: string } } }).response
+    return response?.data?.detail || response?.data?.message || fallback
+  }
+  if (error instanceof Error) {
+    return error.message
+  }
+  return fallback
+}
+
+function formatTtl(seconds?: number) {
+  if (!seconds) {
+    return '默认'
+  }
+  if (seconds < 3600) {
+    return `${seconds} 秒`
+  }
+  if (seconds % 3600 === 0) {
+    return `${seconds / 3600} 小时`
+  }
+  return `${Math.round(seconds / 60)} 分钟`
+}
+
+function primaryPatternForRoute(rule: SafeBoxRule, row: RouteTreeRow | null) {
+  const patterns = displayPatterns(rule)
+  if (!row) {
+    return patterns[0] || '-'
+  }
+  return patterns.find((pattern) => routePathFromPattern(pattern) === row.path) || patterns[0] || '-'
+}
+
+function getRuleName(rule: SafeBoxRule) {
+  return rule.metadata?.name || ''
+}
+
+function ruleDisplayName(rule: SafeBoxRule) {
+  return rule.spec?.displayName || rule.metadata?.name || '未命名规则'
+}
+
+function matchForRouteRule(rule: SafeBoxRule) {
+  const name = getRuleName(rule)
+  if (!name) {
+    return null
+  }
+  return selectedRouteRuleMatches.value.find((match) => getRuleName(match.rule) === name) || null
+}
+
+function routeRuleHitText(rule: SafeBoxRule) {
+  if (rule.spec?.enabled === false) {
+    return '未参与命中'
+  }
+  const match = matchForRouteRule(rule)
+  if (!match) {
+    return '未命中'
+  }
+  return routeRuleMatchHitText(match)
+}
+
+function routeRuleMatchHitText(match: RouteRuleMatch) {
+  return match.finalHit ? `最终命中 #${match.rank}` : `命中顺位 #${match.rank}`
+}
+
+function routeRuleHitClass(rule: SafeBoxRule) {
+  const match = matchForRouteRule(rule)
+  return {
+    'safe-box-route-rule__hit--final': match?.finalHit,
+    'safe-box-route-rule__hit--inactive': rule.spec?.enabled === false || !match,
+  }
+}
+
+function routeRuleMatchHitClass(match: RouteRuleMatch) {
+  return {
+    'safe-box-route-rule__hit--final': match.finalHit,
+  }
+}
+
+function previewMatchState(match: SafeBoxRuleMatchPreviewItem) {
+  return match.finalHit ? 'success' : 'default'
+}
+
+function previewMatchStatusText(match: SafeBoxRuleMatchPreviewItem) {
+  return match.finalHit ? '最终命中' : `候选 #${match.rank || '-'}`
+}
+
+function previewRuleDisplayName(match: SafeBoxRuleMatchPreviewItem) {
+  return match.displayName || match.ruleName || '未命名规则'
+}
+
+async function fetchMatchPreview() {
+  const path = previewPath.value.trim()
+  const requestId = ++previewRequestId
+  if (!path) {
+    preview.value = null
+    previewError.value = ''
+    previewLoading.value = false
+    return
+  }
+
+  previewLoading.value = true
+  previewError.value = ''
+  try {
+    const result = await previewSafeBoxRuleMatch(path)
+    if (requestId === previewRequestId) {
+      preview.value = result
+    }
+  } catch (error) {
+    if (requestId === previewRequestId) {
+      preview.value = null
+      previewError.value = getErrorMessage(error, '预览附件路径命中失败')
+    }
+  } finally {
+    if (requestId === previewRequestId) {
+      previewLoading.value = false
+    }
+  }
+}
+
+function scheduleMatchPreview() {
+  if (previewTimer) {
+    clearTimeout(previewTimer)
+  }
+  if (!previewPath.value.trim()) {
+    previewRequestId += 1
+    preview.value = null
+    previewError.value = ''
+    previewLoading.value = false
+    return
+  }
+  previewTimer = setTimeout(() => {
+    void fetchMatchPreview()
+  }, 260)
+}
+
+function routeRowState(row: RouteTreeRow) {
+  if (!row.enabledCount) {
+    return 'default'
+  }
+  return row.enabledCount === row.rules.length ? 'success' : 'warning'
+}
+
+function routeRowStatusText(row: RouteTreeRow) {
+  if (!row.rules.length) {
+    return row.isRoot ? '根目录' : '目录'
+  }
+  if (!row.enabledCount) {
+    return '停用'
+  }
+  return row.enabledCount === row.rules.length ? '启用' : '部分启用'
+}
+
+function routeRowLabel(row: RouteTreeRow) {
+  return row.isRoot ? '附件根目录' : row.label
+}
+
+function routeRowCountText(row: RouteTreeRow) {
+  if (row.rules.length) {
+    return `${row.rules.length} 条规则`
+  }
+  if (row.childCount) {
+    return `${row.childCount} 个子路径`
+  }
+  return '空节点'
+}
+
+function selectRoute(row: RouteTreeRow) {
+  selectedRouteKey.value = row.key
+  routeRulePage.value = 1
+  clearSelectedRuleNames()
+}
+
+function selectRouteByPath(path: string) {
+  const row = routeTreeRows.value.find((item) => item.path === path)
+  if (row) {
+    selectRoute(row)
+  }
+}
+
+function isRouteRuleSelected(rule: SafeBoxRule) {
+  const name = getRuleName(rule)
+  return !!name && selectedRuleNames.value.has(name)
+}
+
+function toggleRouteRuleSelection(rule: SafeBoxRule, event: Event) {
+  const name = getRuleName(rule)
+  if (!name) {
+    return
+  }
+  const nextSelectedNames = new Set(selectedRuleNames.value)
+  if (getCheckboxChecked(event)) {
+    nextSelectedNames.add(name)
+  } else {
+    nextSelectedNames.delete(name)
+  }
+  selectedRuleNames.value = nextSelectedNames
+}
+
+function toggleSelectAllRouteRules(event: Event) {
+  const nextSelectedNames = new Set(selectedRuleNames.value)
+  if (getCheckboxChecked(event)) {
+    selectedRouteRuleNames.value.forEach((name) => nextSelectedNames.add(name))
+  } else {
+    selectedRouteRuleNames.value.forEach((name) => nextSelectedNames.delete(name))
+  }
+  selectedRuleNames.value = nextSelectedNames
+}
+
+function removeSelectedRuleNames(names: string[]) {
+  if (!names.length) {
+    return
+  }
+  const nextSelectedNames = new Set(selectedRuleNames.value)
+  names.forEach((name) => nextSelectedNames.delete(name))
+  selectedRuleNames.value = nextSelectedNames
+}
+
+function clearSelectedRuleNames() {
+  selectedRuleNames.value = new Set()
+}
+
+function getCheckboxChecked(event: Event) {
+  return (event.target as HTMLInputElement | null)?.checked === true
+}
+
+function isSelectedRoute(row: RouteTreeRow) {
+  return selectedRouteRow.value?.key === row.key
+}
+
+function toggleRouteExpanded(row: RouteTreeRow) {
+  if (!row.hasChildren) {
+    return
+  }
+
+  const nextCollapsedKeys = new Set(collapsedRouteKeys.value)
+  if (nextCollapsedKeys.has(row.key)) {
+    nextCollapsedKeys.delete(row.key)
+  } else {
+    nextCollapsedKeys.add(row.key)
+    if (selectedRouteKey.value && isRouteDescendant(selectedRouteKey.value, row.path)) {
+      selectRoute(row)
+    }
+  }
+  collapsedRouteKeys.value = nextCollapsedKeys
+}
+
+function isRouteDescendant(targetPath: string, parentPath: string) {
+  if (targetPath === parentPath) {
+    return false
+  }
+  if (parentPath === '/') {
+    return targetPath.startsWith('/')
+  }
+  return targetPath.startsWith(`${parentPath}/`)
+}
+
+function normalizeRouteRulePage() {
+  const totalPages = Math.max(1, Math.ceil(selectedRouteRuleTotal.value / routeRulePageSize.value))
+  if (routeRulePage.value > totalPages) {
+    routeRulePage.value = totalPages
+  }
+  if (routeRulePage.value < 1) {
+    routeRulePage.value = 1
+  }
+}
+
+watch([selectedRouteRuleTotal, routeRulePageSize], () => {
+  normalizeRouteRulePage()
+})
+
+watch(previewPath, () => {
+  scheduleMatchPreview()
+})
+
+watch(selectedRouteRuleNames, (names) => {
+  const routeRuleNameSet = new Set(names)
+  const nextSelectedNames = new Set(
+    Array.from(selectedRuleNames.value).filter((name) => routeRuleNameSet.has(name)),
+  )
+  if (nextSelectedNames.size !== selectedRuleNames.value.size) {
+    selectedRuleNames.value = nextSelectedNames
+  }
+})
+
+onMounted(() => {
+  void fetchRules()
+})
+
+onBeforeUnmount(() => {
+  if (previewTimer) {
+    clearTimeout(previewTimer)
+  }
+})
+</script>
+
+<template>
+  <div class="safe-box-console">
+    <header class="safe-box-console__header">
+      <div class="safe-box-console__title-wrap">
+        <div class="safe-box-console__icon">
+          <IconLockPasswordLine />
+        </div>
+        <div>
+          <h1 class="safe-box-console__title">保险箱规则</h1>
+          <p class="safe-box-console__subtitle">通过路径模式和访问密码保护 Halo 附件资源。</p>
+        </div>
+      </div>
+      <div class="safe-box-console__actions">
+        <VButton :loading="loading" type="secondary" @click="fetchRules">
+          <template #icon>
+            <IconRefreshLine />
+          </template>
+          刷新
+        </VButton>
+        <VButton
+          v-permission="['plugin:safebox:rule:manage']"
+          type="primary"
+          @click="openCreateRouteRule(selectedRouteRow)"
+        >
+          <template #icon>
+            <IconAddCircle />
+          </template>
+          新建规则
+        </VButton>
+      </div>
+    </header>
+
+    <section class="safe-box-console__summary" aria-label="规则概览">
+      <VCard>
+        <div class="safe-box-stat">
+          <span class="safe-box-stat__label">规则总数</span>
+          <strong class="safe-box-stat__value">{{ rulesTotal }}</strong>
+        </div>
+      </VCard>
+      <VCard>
+        <div class="safe-box-stat">
+          <span class="safe-box-stat__label">已启用</span>
+          <strong class="safe-box-stat__value safe-box-stat__value--success">
+            {{ enabledRulesCount }}
+          </strong>
+        </div>
+      </VCard>
+      <VCard>
+        <div class="safe-box-stat">
+          <span class="safe-box-stat__label">保护路径</span>
+          <strong class="safe-box-stat__value safe-box-stat__value--route">
+            {{ protectedRoutesCount }}
+          </strong>
+        </div>
+      </VCard>
+      <VCard>
+        <div class="safe-box-stat">
+          <span class="safe-box-stat__label">已停用</span>
+          <strong class="safe-box-stat__value safe-box-stat__value--muted">
+            {{ disabledRulesCount }}
+          </strong>
+        </div>
+      </VCard>
+    </section>
+
+    <VCard class="safe-box-match-preview-card">
+      <div class="safe-box-match-preview">
+        <div class="safe-box-match-preview__head">
+          <div>
+            <h2 class="safe-box-section-heading__title">附件路径命中预览</h2>
+            <p class="safe-box-section-heading__description">
+              输入附件 URL 或路径，查看后端实际命中的保险箱规则。
+            </p>
+          </div>
+          <VStatusDot
+            :state="previewFinalMatch ? 'success' : 'default'"
+            :text="previewFinalMatch ? '已命中' : '等待命中'"
+          />
+        </div>
+
+        <div class="safe-box-match-preview__input-row">
+          <label class="safe-box-field safe-box-match-preview__field">
+            <span class="safe-box-field__label">附件 URL 或路径</span>
+            <input
+              v-model="previewPath"
+              class="safe-box-input"
+              placeholder="/upload/private/report.pdf 或 https://example.com/upload/private/report.pdf"
+              type="text"
+              @keydown.enter.prevent="fetchMatchPreview"
+            />
+          </label>
+          <VButton
+            :disabled="!hasPreviewInput"
+            :loading="previewLoading"
+            type="secondary"
+            @click="fetchMatchPreview"
+          >
+            <template #icon>
+              <IconSearch />
+            </template>
+            预览
+          </VButton>
+        </div>
+
+        <div class="safe-box-match-preview__body" aria-live="polite">
+          <div v-if="previewLoading" class="safe-box-match-preview__loading">
+            <VLoading />
+          </div>
+
+          <p v-else-if="previewError" class="safe-box-match-preview__notice safe-box-match-preview__notice--error">
+            {{ previewError }}
+          </p>
+
+          <template v-else-if="preview">
+            <div
+              class="safe-box-match-preview__summary"
+              :class="{ 'safe-box-match-preview__summary--empty': !previewMatches.length }"
+            >
+              <div>
+                <span class="safe-box-match-preview__label">规范化路径</span>
+                <code class="safe-box-match-preview__path">{{ preview.normalizedPath || '-' }}</code>
+              </div>
+              <div>
+                <span class="safe-box-match-preview__label">最终规则</span>
+                <strong class="safe-box-match-preview__final">
+                  {{ previewFinalMatch ? previewRuleDisplayName(previewFinalMatch) : '未命中' }}
+                </strong>
+              </div>
+              <div>
+                <span class="safe-box-match-preview__label">候选数量</span>
+                <strong>{{ previewMatches.length }}</strong>
+              </div>
+            </div>
+
+            <div v-if="previewMatches.length" class="safe-box-match-preview__list">
+              <article
+                v-for="match in previewMatches"
+                :key="`${match.rank}-${match.ruleName}`"
+                class="safe-box-match-preview__item"
+                :class="{ 'safe-box-match-preview__item--final': match.finalHit }"
+              >
+                <div class="safe-box-match-preview__item-main">
+                  <div class="safe-box-match-preview__item-head">
+                    <span class="safe-box-match-preview__rank">#{{ match.rank }}</span>
+                    <VStatusDot
+                      :state="previewMatchState(match)"
+                      :text="previewMatchStatusText(match)"
+                    />
+                    <h3 class="safe-box-match-preview__name">
+                      {{ previewRuleDisplayName(match) }}
+                    </h3>
+                  </div>
+                  <code class="safe-box-route-rule__pattern">
+                    {{ match.matchedPattern || '-' }}
+                  </code>
+                  <p v-if="match.description" class="safe-box-route-rule__description">
+                    {{ match.description }}
+                  </p>
+                </div>
+
+                <dl class="safe-box-match-preview__meta">
+                  <div>
+                    <dt>来源路径</dt>
+                    <dd>{{ match.sourcePath || '-' }}</dd>
+                  </div>
+                  <div>
+                    <dt>priority</dt>
+                    <dd>{{ match.priority ?? 0 }}</dd>
+                  </div>
+                  <div>
+                    <dt>specificity</dt>
+                    <dd>{{ match.specificity ?? 0 }}</dd>
+                  </div>
+                  <div>
+                    <dt>资源名</dt>
+                    <dd>{{ match.ruleName || '-' }}</dd>
+                  </div>
+                </dl>
+              </article>
+            </div>
+
+            <p v-else class="safe-box-match-preview__notice">没有启用规则命中该路径。</p>
+          </template>
+
+          <p v-else class="safe-box-match-preview__notice">
+            输入附件 URL 或路径后显示命中结果。
+          </p>
+        </div>
+      </div>
+    </VCard>
+
+    <VCard class="safe-box-route-workspace-card">
+      <div class="safe-box-workspace-head">
+        <div>
+          <h2 class="safe-box-section-heading__title">附件路由</h2>
+          <p class="safe-box-section-heading__description">选择路径后在右侧维护规则。</p>
+        </div>
+        <div class="safe-box-toolbar">
+          <label class="safe-box-search">
+            <IconSearch />
+            <input
+              v-model="query.keyword"
+              class="safe-box-input safe-box-search__input"
+              placeholder="搜索规则名称"
+              type="search"
+              @keydown.enter="handleSearch"
+            />
+          </label>
+          <select v-model="query.enabled" class="safe-box-input safe-box-select" @change="handleSearch">
+            <option value="">全部状态</option>
+            <option value="true">仅启用</option>
+            <option value="false">仅停用</option>
+          </select>
+          <VButton type="secondary" @click="handleReset">重置</VButton>
+          <VButton type="primary" @click="handleSearch">查询</VButton>
+        </div>
+      </div>
+
+      <div v-if="loading" class="safe-box-loading">
+        <VLoading />
+      </div>
+
+      <template v-else>
+        <VEmpty
+          v-if="!rules.items.length"
+          title="暂无保险箱规则"
+          message="创建一条规则后，匹配路径的附件访问会先经过密码校验。"
+        >
+          <template #actions>
+            <VButton
+              v-permission="['plugin:safebox:rule:manage']"
+              type="primary"
+              @click="openCreateRouteRule(null)"
+            >
+              新建规则
+            </VButton>
+          </template>
+        </VEmpty>
+
+        <template v-else>
+          <div class="safe-box-route-workspace">
+            <div class="safe-box-route-tree" aria-label="附件路由树" role="tree">
+              <div class="safe-box-route-tree__head" aria-hidden="true">
+                <span>路径节点</span>
+                <span>状态</span>
+              </div>
+              <div
+                v-for="row in routeTreeRows"
+                :key="row.key"
+                class="safe-box-route-row"
+                :class="{ 'safe-box-route-row--active': isSelectedRoute(row) }"
+                :style="{ '--safe-box-route-depth': row.depth }"
+                :aria-expanded="row.hasChildren ? row.expanded : undefined"
+                :aria-level="row.depth + 1"
+                :aria-selected="isSelectedRoute(row)"
+                :title="row.path"
+                role="treeitem"
+              >
+                <button
+                  class="safe-box-route-row__toggle"
+                  :class="{
+                    'safe-box-route-row__toggle--expanded': row.expanded,
+                    'safe-box-route-row__toggle--empty': !row.hasChildren,
+                  }"
+                  :aria-label="row.expanded ? `收起 ${row.path}` : `展开 ${row.path}`"
+                  :disabled="!row.hasChildren"
+                  type="button"
+                  @click.stop="toggleRouteExpanded(row)"
+                ></button>
+                <button
+                  class="safe-box-route-row__select"
+                  :aria-current="isSelectedRoute(row) ? 'true' : undefined"
+                  :aria-label="`${routeRowLabel(row)}，${row.path}，${routeRowCountText(row)}`"
+                  type="button"
+                  @click="selectRoute(row)"
+                >
+                  <span class="safe-box-route-row__path">
+                    <span
+                      class="safe-box-route-row__rail"
+                      :class="{ 'safe-box-route-row__rail--root': row.isRoot }"
+                    ></span>
+                    <span class="safe-box-route-row__marker">
+                      <IconFolder />
+                    </span>
+                    <span class="safe-box-route-row__label">
+                      {{ routeRowLabel(row) }}
+                    </span>
+                  </span>
+                  <span class="safe-box-route-row__meta">
+                    <VStatusDot :state="routeRowState(row)" :text="routeRowStatusText(row)" />
+                    <span class="safe-box-route-row__count">{{ routeRowCountText(row) }}</span>
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <aside class="safe-box-route-detail">
+              <div class="safe-box-route-detail__head">
+                <div class="safe-box-route-detail__title-wrap">
+                  <span class="safe-box-route-detail__marker">
+                    <IconFolder />
+                  </span>
+                  <div>
+                    <span class="safe-box-route-detail__label">当前节点</span>
+                    <nav class="safe-box-route-crumbs" aria-label="当前路径">
+                      <template v-for="crumb in selectedRouteBreadcrumbs" :key="crumb.path">
+                        <button
+                          class="safe-box-route-crumbs__item"
+                          :class="{ 'safe-box-route-crumbs__item--current': crumb.current }"
+                          :disabled="crumb.current"
+                          type="button"
+                          @click="selectRouteByPath(crumb.path)"
+                        >
+                          {{ crumb.label }}
+                        </button>
+                        <span
+                          v-if="!crumb.current"
+                          class="safe-box-route-crumbs__separator"
+                          aria-hidden="true"
+                        >
+                          /
+                        </span>
+                      </template>
+                    </nav>
+                    <h3 class="safe-box-route-detail__title">
+                      {{ selectedRouteRow?.path || '-' }}
+                    </h3>
+                    <div class="safe-box-route-detail__context" aria-label="当前路径规则概览">
+                      <span>直属规则 {{ selectedRouteRuleTotal }}</span>
+                      <span>继承生效 {{ selectedRouteInheritedRuleTotal }}</span>
+                      <span>命中候选 {{ selectedRouteEffectiveRuleTotal }}</span>
+                      <span>子路径 {{ selectedRouteChildCount }}</span>
+                      <VStatusDot :state="selectedRouteStatusState" :text="selectedRouteStatusText" />
+                    </div>
+                  </div>
+                </div>
+                <VButton
+                  v-permission="['plugin:safebox:rule:manage']"
+                  type="primary"
+                  @click="openCreateRouteRule(selectedRouteRow)"
+                >
+                  <template #icon>
+                    <IconAddCircle />
+                  </template>
+                  新建规则
+                </VButton>
+              </div>
+
+              <VEmpty
+                v-if="
+                  selectedRouteRow &&
+                  !selectedRouteRuleTotal &&
+                  !selectedRouteInheritedRuleTotal
+                "
+                title="该路径暂无生效规则"
+                message="可以在当前路径上创建独立访问密码，或在父路径上配置继承规则。"
+              >
+                <template #actions>
+                  <VButton
+                    v-permission="['plugin:safebox:rule:manage']"
+                    type="primary"
+                    @click="openCreateRouteRule(selectedRouteRow)"
+                  >
+                    新建规则
+                  </VButton>
+                </template>
+              </VEmpty>
+
+              <div v-else class="safe-box-route-rule-stack">
+                <section class="safe-box-route-rule-section">
+                  <div class="safe-box-route-rule-section__head">
+                    <div>
+                      <h4 class="safe-box-route-rule-section__title">直属规则</h4>
+                      <p class="safe-box-route-rule-section__description">
+                        仅当前路径直接配置的规则，可在这里启停、编辑或删除。
+                      </p>
+                    </div>
+                    <span class="safe-box-route-rule-section__count">
+                      {{ selectedRouteRuleTotal }} 条
+                    </span>
+                  </div>
+
+                  <template v-if="selectedRouteRuleTotal">
+                    <div
+                      v-permission="['plugin:safebox:rule:manage']"
+                      class="safe-box-route-bulkbar"
+                    >
+                      <label class="safe-box-check safe-box-route-bulkbar__check">
+                        <input
+                          :checked="isAllRouteRulesSelected"
+                          :disabled="batchDeleting || !selectedRouteRuleNames.length"
+                          type="checkbox"
+                          @change="toggleSelectAllRouteRules"
+                        />
+                        <span>全选当前路径</span>
+                      </label>
+                      <span class="safe-box-route-bulkbar__summary">
+                        已选 {{ selectedRouteSelectedCount }} / {{ selectedRouteRuleTotal }}
+                      </span>
+                      <VButton
+                        :disabled="!selectedRouteSelectedCount || batchDeleting"
+                        :loading="batchDeleting"
+                        size="sm"
+                        type="danger"
+                        @click="confirmBatchDelete"
+                      >
+                        <template #icon>
+                          <IconDeleteBin />
+                        </template>
+                        批量删除
+                      </VButton>
+                    </div>
+
+                    <div class="safe-box-route-rule-list">
+                      <article
+                        v-for="rule in pagedSelectedRouteRules"
+                        :key="rule.metadata?.name"
+                        class="safe-box-route-rule"
+                      >
+                        <div class="safe-box-route-rule__main">
+                          <div class="safe-box-route-rule__heading">
+                            <label
+                              v-permission="['plugin:safebox:rule:manage']"
+                              class="safe-box-check safe-box-route-rule__check"
+                              @click.stop
+                            >
+                              <input
+                                :checked="isRouteRuleSelected(rule)"
+                                :disabled="batchDeleting"
+                                type="checkbox"
+                                @change="(event) => toggleRouteRuleSelection(rule, event)"
+                              />
+                              <span class="safe-box-route-rule__check-text">选择规则</span>
+                            </label>
+                            <VStatusDot
+                              :state="rule.spec?.enabled === false ? 'default' : 'success'"
+                              :text="rule.spec?.enabled === false ? '停用' : '启用'"
+                            />
+                            <span
+                              class="safe-box-route-rule__hit"
+                              :class="routeRuleHitClass(rule)"
+                            >
+                              {{ routeRuleHitText(rule) }}
+                            </span>
+                            <h4 class="safe-box-route-rule__title">{{ ruleDisplayName(rule) }}</h4>
+                          </div>
+                          <p v-if="rule.spec?.description" class="safe-box-route-rule__description">
+                            {{ rule.spec.description }}
+                          </p>
+                          <code class="safe-box-route-rule__pattern">
+                            {{ primaryPatternForRoute(rule, selectedRouteRow) }}
+                          </code>
+                        </div>
+
+                        <dl class="safe-box-route-rule__meta">
+                          <div>
+                            <dt>优先级</dt>
+                            <dd>{{ rule.spec?.priority ?? 0 }}</dd>
+                          </div>
+                          <div>
+                            <dt>有效期</dt>
+                            <dd>{{ formatTtl(rule.spec?.ttlSeconds) }}</dd>
+                          </div>
+                          <div>
+                            <dt>更新时间</dt>
+                            <dd>{{ rule.spec?.updateTime || '-' }}</dd>
+                          </div>
+                        </dl>
+
+                        <div
+                          v-permission="['plugin:safebox:rule:manage']"
+                          class="safe-box-route-rule__ops"
+                        >
+                          <VSwitch
+                            :model-value="rule.spec?.enabled !== false"
+                            :loading="togglingName === rule.metadata?.name"
+                            @change="(enabled) => handleToggle(rule, enabled)"
+                          />
+                          <VButton size="sm" type="secondary" @click="openEditModal(rule)">
+                            <template #icon>
+                              <IconRiPencilFill />
+                            </template>
+                            编辑
+                          </VButton>
+                          <VButton
+                            :loading="deletingName === rule.metadata?.name"
+                            size="sm"
+                            type="danger"
+                            @click="confirmDelete(rule)"
+                          >
+                            <template #icon>
+                              <IconDeleteBin />
+                            </template>
+                            删除
+                          </VButton>
+                        </div>
+                      </article>
+                    </div>
+
+                    <div
+                      v-if="selectedRouteRuleTotal > routeRulePageSize"
+                      class="safe-box-route-rule-pagination"
+                    >
+                      <VPagination
+                        v-model:page="routeRulePage"
+                        v-model:size="routeRulePageSize"
+                        :size-options="ROUTE_RULE_PAGE_SIZE_OPTIONS"
+                        :total="selectedRouteRuleTotal"
+                        :total-label="`共 ${selectedRouteRuleTotal} 条当前路径规则`"
+                      />
+                    </div>
+                  </template>
+
+                  <p v-else class="safe-box-route-rule-empty">当前路径没有直属规则。</p>
+                </section>
+
+                <section class="safe-box-route-rule-section">
+                  <div class="safe-box-route-rule-section__head">
+                    <div>
+                      <h4 class="safe-box-route-rule-section__title">父路径继承生效</h4>
+                      <p class="safe-box-route-rule-section__description">
+                        已启用且能命中当前路径的父路径规则，按最终命中顺位排序。
+                      </p>
+                    </div>
+                    <span class="safe-box-route-rule-section__count">
+                      {{ selectedRouteInheritedRuleTotal }} 条
+                    </span>
+                  </div>
+
+                  <div v-if="selectedRouteInheritedRuleTotal" class="safe-box-route-rule-list">
+                    <article
+                      v-for="match in selectedRouteInheritedRuleMatches"
+                      :key="`inherited-${match.rule.metadata?.name}`"
+                      class="safe-box-route-rule safe-box-route-rule--inherited"
+                    >
+                      <div class="safe-box-route-rule__main">
+                        <div class="safe-box-route-rule__heading">
+                          <VStatusDot state="success" text="继承生效" />
+                          <span
+                            class="safe-box-route-rule__hit"
+                            :class="routeRuleMatchHitClass(match)"
+                          >
+                            {{ routeRuleMatchHitText(match) }}
+                          </span>
+                          <h4 class="safe-box-route-rule__title">
+                            {{ ruleDisplayName(match.rule) }}
+                          </h4>
+                        </div>
+                        <p
+                          v-if="match.rule.spec?.description"
+                          class="safe-box-route-rule__description"
+                        >
+                          {{ match.rule.spec.description }}
+                        </p>
+                        <code class="safe-box-route-rule__pattern">
+                          {{ match.pattern }}
+                        </code>
+                      </div>
+
+                      <dl class="safe-box-route-rule__meta">
+                        <div>
+                          <dt>优先级</dt>
+                          <dd>{{ match.priority }}</dd>
+                        </div>
+                        <div>
+                          <dt>来源路径</dt>
+                          <dd>{{ match.routePath }}</dd>
+                        </div>
+                        <div>
+                          <dt>有效期</dt>
+                          <dd>{{ formatTtl(match.rule.spec?.ttlSeconds) }}</dd>
+                        </div>
+                      </dl>
+                    </article>
+                  </div>
+
+                  <p v-else class="safe-box-route-rule-empty">没有从父路径继承的启用规则。</p>
+                </section>
+              </div>
+            </aside>
+          </div>
+
+          <div v-if="rulesTotal > 0" class="safe-box-workspace-footer">
+            <span>
+              共 {{ rulesTotal }} 条规则，{{ protectedRoutesCount }} 个路径节点
+            </span>
+            <span v-if="isRuleListTruncated" class="safe-box-workspace-footer__warning">
+              已加载前 {{ rules.items.length }} 条，可用搜索缩小范围
+            </span>
+          </div>
+        </template>
+      </template>
+    </VCard>
+
+    <VModal
+      v-model:visible="modalVisible"
+      :title="isEditing ? '编辑保险箱规则' : '新建保险箱规则'"
+      :width="720"
+      @close="closeModal"
+    >
+      <form class="safe-box-form" @submit.prevent="handleSubmit">
+        <div class="safe-box-form__grid">
+          <label class="safe-box-field">
+            <span class="safe-box-field__label">规则名称</span>
+            <input
+              v-model="form.displayName"
+              class="safe-box-input"
+              maxlength="80"
+              placeholder="例如：私密附件"
+            />
+          </label>
+
+          <label class="safe-box-field">
+            <span class="safe-box-field__label">优先级</span>
+            <input v-model.number="form.priority" class="safe-box-input" min="0" type="number" />
+          </label>
+
+          <label class="safe-box-field">
+            <span class="safe-box-field__label">解锁有效期（秒）</span>
+            <input
+              v-model.number="form.ttlSeconds"
+              class="safe-box-input"
+              max="604800"
+              min="60"
+              type="number"
+            />
+          </label>
+
+          <label class="safe-box-field safe-box-field--switch">
+            <span class="safe-box-field__label">启用规则</span>
+            <VSwitch v-model="form.enabled" />
+          </label>
+        </div>
+
+        <label class="safe-box-field">
+          <span class="safe-box-field__label">保护路径</span>
+          <textarea
+            v-model="form.pathPatternsText"
+            class="safe-box-textarea"
+            placeholder="/upload/private&#10;/upload/private/reports"
+            rows="5"
+          ></textarea>
+          <span class="safe-box-field__help">
+            每行一个路径；父路径会覆盖子路径，也支持 <code>*</code>、<code>**</code>、<code>?</code>。
+          </span>
+        </label>
+
+        <label class="safe-box-field">
+          <span class="safe-box-field__label">
+            访问密码
+            <small v-if="isEditing">留空表示保留旧密码</small>
+          </span>
+          <input
+            v-model="form.password"
+            autocomplete="new-password"
+            class="safe-box-input"
+            placeholder="输入访问附件时需要校验的密码"
+            type="password"
+          />
+        </label>
+
+        <label class="safe-box-field">
+          <span class="safe-box-field__label">规则说明</span>
+          <textarea
+            v-model="form.description"
+            class="safe-box-textarea"
+            maxlength="500"
+            placeholder="说明这条规则保护哪些附件或使用场景"
+            rows="3"
+          ></textarea>
+        </label>
+      </form>
+
+      <template #footer>
+        <div class="safe-box-modal-footer">
+          <VButton type="secondary" @click="closeModal">取消</VButton>
+          <VButton :loading="saving" type="primary" @click="handleSubmit">
+            {{ isEditing ? '保存修改' : '创建规则' }}
+          </VButton>
+        </div>
+      </template>
+    </VModal>
+  </div>
+</template>
+
+<style scoped>
+.safe-box-console {
+  min-height: 100%;
+  padding: 24px;
+  color: #111827;
+}
+
+.safe-box-console__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.safe-box-console__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.safe-box-console__icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  color: #047857;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: 8px;
+  flex: 0 0 auto;
+}
+
+.safe-box-console__icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.safe-box-console__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.safe-box-console__subtitle {
+  margin: 4px 0 0;
+  color: #6b7280;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.safe-box-console__actions,
+.safe-box-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.safe-box-console__summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.safe-box-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.safe-box-stat__label {
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.safe-box-stat__value {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.safe-box-stat__value--success {
+  color: #047857;
+}
+
+.safe-box-stat__value--muted {
+  color: #6b7280;
+}
+
+.safe-box-stat__value--route {
+  color: #1d4ed8;
+}
+
+.safe-box-match-preview-card {
+  margin-bottom: 12px;
+}
+
+.safe-box-match-preview {
+  display: grid;
+  gap: 14px;
+}
+
+.safe-box-match-preview__head,
+.safe-box-match-preview__input-row,
+.safe-box-match-preview__summary,
+.safe-box-match-preview__item {
+  display: grid;
+  gap: 12px;
+}
+
+.safe-box-match-preview__head {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.safe-box-match-preview__input-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.safe-box-match-preview__field {
+  min-width: 0;
+}
+
+.safe-box-match-preview__body {
+  min-width: 0;
+}
+
+.safe-box-match-preview__loading {
+  display: grid;
+  min-height: 120px;
+  place-items: center;
+}
+
+.safe-box-match-preview__summary {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 110px;
+  align-items: start;
+  padding: 12px;
+  color: #374151;
+  background: #f8fbff;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+}
+
+.safe-box-match-preview__summary--empty {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+.safe-box-match-preview__label {
+  display: block;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.safe-box-match-preview__path,
+.safe-box-match-preview__final {
+  display: block;
+  max-width: 100%;
+  margin-top: 4px;
+  overflow: hidden;
+  color: #111827;
+  font-size: 13px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.safe-box-match-preview__path {
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+}
+
+.safe-box-match-preview__list {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.safe-box-match-preview__item {
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 0.8fr);
+  align-items: start;
+  padding: 12px;
+  background: #fcfcfd;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.safe-box-match-preview__item--final {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.safe-box-match-preview__item-main {
+  min-width: 0;
+}
+
+.safe-box-match-preview__item-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.safe-box-match-preview__rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 24px;
+  padding: 0 7px;
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+.safe-box-match-preview__name {
+  margin: 0;
+  overflow: hidden;
+  color: #111827;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.safe-box-match-preview__meta {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.safe-box-match-preview__meta div {
+  min-width: 0;
+}
+
+.safe-box-match-preview__meta dt {
+  color: #9ca3af;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.safe-box-match-preview__meta dd {
+  margin: 4px 0 0;
+  overflow: hidden;
+  color: #374151;
+  font-size: 13px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.safe-box-match-preview__notice {
+  margin: 0;
+  padding: 12px;
+  color: #64748b;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.safe-box-match-preview__notice--error {
+  color: #991b1b;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.safe-box-route-workspace-card {
+  margin-bottom: 12px;
+}
+
+.safe-box-workspace-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.safe-box-section-heading__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.safe-box-section-heading__description {
+  margin: 4px 0 0;
+  color: #6b7280;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.safe-box-route-tree {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 8px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.safe-box-route-tree__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 2px 10px 6px 54px;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.safe-box-route-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+  min-height: 38px;
+  padding: 5px 8px;
+  padding-left: calc(8px + var(--safe-box-route-depth) * 20px);
+  color: inherit;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    transform 0.16s ease;
+}
+
+.safe-box-route-row:hover,
+.safe-box-route-row:focus-within {
+  border-color: #93c5fd;
+  background: #f8fbff;
+}
+
+.safe-box-route-row--active {
+  border-color: #bfdbfe;
+  background: #fff;
+  box-shadow: inset 3px 0 0 #2563eb;
+}
+
+.safe-box-route-row__toggle,
+.safe-box-route-row__select {
+  border: 0;
+  outline: none;
+}
+
+.safe-box-route-row__toggle {
+  position: relative;
+  display: grid;
+  width: 24px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  color: #64748b;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.safe-box-route-row__toggle:hover,
+.safe-box-route-row__toggle:focus-visible {
+  color: #1d4ed8;
+  background: #e0edff;
+}
+
+.safe-box-route-row__toggle::before {
+  width: 0;
+  height: 0;
+  content: '';
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 6px solid currentColor;
+  transform: rotate(0deg);
+  transition: transform 0.16s ease;
+}
+
+.safe-box-route-row__toggle--expanded::before {
+  transform: rotate(90deg);
+}
+
+.safe-box-route-row__toggle--empty {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.safe-box-route-row__select {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 0.16s ease;
+}
+
+.safe-box-route-row__select:active {
+  transform: translateY(1px);
+}
+
+.safe-box-route-row__select:focus-visible {
+  border-radius: 6px;
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 0.14);
+}
+
+.safe-box-route-row__path {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.safe-box-route-row__rail {
+  width: 14px;
+  height: 1px;
+  margin-right: 6px;
+  background: #cbd5e1;
+  flex: 0 0 auto;
+}
+
+.safe-box-route-row__rail--root {
+  background: transparent;
+}
+
+.safe-box-route-row__marker {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  margin-right: 8px;
+  place-items: center;
+  color: #2563eb;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  flex: 0 0 auto;
+}
+
+.safe-box-route-row__marker svg {
+  width: 14px;
+  height: 14px;
+}
+
+.safe-box-route-row__label {
+  overflow: hidden;
+  color: #111827;
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.6;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.safe-box-route-row__meta {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.safe-box-route-row__count {
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.safe-box-route-workspace {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.78fr) minmax(0, 1.6fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.safe-box-route-detail {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.safe-box-route-detail__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.safe-box-route-detail__title-wrap {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+  gap: 10px;
+}
+
+.safe-box-route-detail__marker {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  margin-top: 8px;
+  place-items: center;
+  color: #1d4ed8;
+  flex: 0 0 auto;
+}
+
+.safe-box-route-detail__marker svg {
+  width: 18px;
+  height: 18px;
+}
+
+.safe-box-route-detail__label {
+  display: block;
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.safe-box-route-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.safe-box-route-crumbs__item {
+  max-width: 160px;
+  padding: 0;
+  overflow: hidden;
+  color: #475569;
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.safe-box-route-crumbs__item:hover,
+.safe-box-route-crumbs__item:focus-visible {
+  color: #1d4ed8;
+  outline: none;
+}
+
+.safe-box-route-crumbs__item--current {
+  color: #111827;
+  cursor: default;
+}
+
+.safe-box-route-crumbs__separator {
+  color: #cbd5e1;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.safe-box-route-detail__title {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  color: #111827;
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.safe-box-route-detail__context {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+  flex-wrap: wrap;
+}
+
+.safe-box-route-detail__context > span {
+  padding: 2px 7px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+}
+
+.safe-box-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.safe-box-workspace-head .safe-box-toolbar {
+  justify-content: flex-end;
+  flex: 1 1 620px;
+  margin-bottom: 0;
+}
+
+.safe-box-workspace-head .safe-box-search {
+  max-width: 420px;
+}
+
+.safe-box-search {
+  position: relative;
+  flex: 1 1 280px;
+  min-width: 220px;
+}
+
+.safe-box-search svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 16px;
+  height: 16px;
+  color: #9ca3af;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.safe-box-input,
+.safe-box-select,
+.safe-box-textarea {
+  width: 100%;
+  color: #111827;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.safe-box-input,
+.safe-box-select {
+  height: 36px;
+  padding: 0 12px;
+}
+
+.safe-box-search__input {
+  width: 100%;
+  padding: 0 12px 0 40px;
+}
+
+.safe-box-search:focus-within svg {
+  color: #059669;
+}
+
+.safe-box-textarea {
+  padding: 10px 12px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.safe-box-input:focus,
+.safe-box-select:focus,
+.safe-box-textarea:focus {
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgb(5 150 105 / 0.14);
+}
+
+.safe-box-select {
+  width: 132px;
+}
+
+.safe-box-loading {
+  display: grid;
+  min-height: 260px;
+  place-items: center;
+}
+
+.safe-box-route-rule-list {
+  display: grid;
+  gap: 12px;
+}
+
+.safe-box-route-bulkbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 42px;
+  padding: 8px 10px;
+  color: #475569;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  flex-wrap: wrap;
+}
+
+.safe-box-route-bulkbar__check {
+  font-weight: 650;
+}
+
+.safe-box-route-bulkbar__summary {
+  margin-left: auto;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.safe-box-route-rule-stack {
+  display: grid;
+  gap: 14px;
+}
+
+.safe-box-route-rule-section {
+  display: grid;
+  gap: 10px;
+}
+
+.safe-box-route-rule-section__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.safe-box-route-rule-section__title {
+  margin: 0;
+  color: #111827;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.safe-box-route-rule-section__description {
+  margin: 2px 0 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.safe-box-route-rule-section__count {
+  padding: 2px 7px;
+  color: #475569;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.safe-box-route-rule-empty {
+  margin: 0;
+  padding: 12px;
+  color: #64748b;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.safe-box-route-rule-pagination {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+.safe-box-route-rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 0.5fr);
+  gap: 14px 18px;
+  align-items: start;
+  padding: 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fcfcfd;
+}
+
+.safe-box-route-rule--inherited {
+  background: #f8fbff;
+  border-color: #bfdbfe;
+}
+
+.safe-box-route-rule__main {
+  min-width: 0;
+}
+
+.safe-box-route-rule__heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.safe-box-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.safe-box-check input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #2563eb;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.safe-box-check input:disabled {
+  cursor: not-allowed;
+}
+
+.safe-box-route-rule__check {
+  flex: 0 0 auto;
+}
+
+.safe-box-route-rule__check-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  white-space: nowrap;
+  border: 0;
+  clip: rect(0 0 0 0);
+}
+
+.safe-box-route-rule__title {
+  margin: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.safe-box-route-rule__hit {
+  padding: 2px 7px;
+  color: #475569;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.safe-box-route-rule__hit--final {
+  color: #065f46;
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.safe-box-route-rule__hit--inactive {
+  color: #64748b;
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+}
+
+.safe-box-route-rule__description {
+  margin: 8px 0 0;
+  color: #6b7280;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.safe-box-route-rule__pattern {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 10px;
+  padding: 3px 7px;
+  overflow: hidden;
+  color: #0f2f57;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  word-break: break-all;
+}
+
+.safe-box-route-rule__meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.safe-box-route-rule__meta div {
+  min-width: 0;
+}
+
+.safe-box-route-rule__meta dt {
+  color: #9ca3af;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.safe-box-route-rule__meta dd {
+  margin: 4px 0 0;
+  overflow: hidden;
+  color: #374151;
+  font-size: 13px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.safe-box-route-rule__ops {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  grid-column: 1 / -1;
+}
+
+.safe-box-workspace-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #6b7280;
+  font-size: 13px;
+  padding-top: 16px;
+}
+
+.safe-box-workspace-footer__warning {
+  color: #b45309;
+}
+
+.safe-box-form {
+  display: grid;
+  gap: 16px;
+}
+
+.safe-box-form__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px 170px 120px;
+  gap: 12px;
+}
+
+.safe-box-field {
+  display: grid;
+  gap: 7px;
+}
+
+.safe-box-field--switch {
+  align-content: start;
+}
+
+.safe-box-field__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.safe-box-field__label small,
+.safe-box-field__help {
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.safe-box-field__help code {
+  padding: 1px 4px;
+  color: #047857;
+  background: #ecfdf5;
+  border-radius: 4px;
+}
+
+@media (max-width: 960px) {
+  .safe-box-console {
+    padding: 16px;
+  }
+
+  .safe-box-console__header,
+  .safe-box-match-preview__item,
+  .safe-box-route-rule {
+    align-items: stretch;
+    grid-template-columns: 1fr;
+  }
+
+  .safe-box-console__header,
+  .safe-box-workspace-head {
+    flex-direction: column;
+  }
+
+  .safe-box-console__actions,
+  .safe-box-route-rule__ops,
+  .safe-box-route-rule-pagination,
+  .safe-box-workspace-footer {
+    justify-content: flex-start;
+  }
+
+  .safe-box-form__grid,
+  .safe-box-match-preview__summary,
+  .safe-box-console__summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .safe-box-match-preview__meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .safe-box-route-tree__head {
+    display: none;
+  }
+
+  .safe-box-route-row__select {
+    align-items: stretch;
+    grid-template-columns: 1fr;
+  }
+
+  .safe-box-route-row__meta {
+    justify-content: flex-start;
+  }
+
+  .safe-box-route-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .safe-box-route-detail {
+    padding: 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  .safe-box-toolbar {
+    align-items: stretch;
+  }
+
+  .safe-box-search,
+  .safe-box-select,
+  .safe-box-toolbar .v-button {
+    width: 100%;
+  }
+
+  .safe-box-route-detail__head,
+  .safe-box-match-preview__head,
+  .safe-box-match-preview__input-row,
+  .safe-box-workspace-footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .safe-box-match-preview__head,
+  .safe-box-match-preview__input-row,
+  .safe-box-match-preview__summary,
+  .safe-box-match-preview__meta {
+    grid-template-columns: 1fr;
+  }
+
+  .safe-box-route-rule__meta {
+    grid-template-columns: 1fr;
+  }
+
+  .safe-box-console__summary {
+    grid-template-columns: 1fr;
+  }
+
+  .safe-box-route-rule__ops {
+    flex-wrap: wrap;
+  }
+}
+</style>

@@ -1,0 +1,322 @@
+import type { SafeBoxRule } from '../../api'
+
+interface RouteTreeNode {
+  label: string
+  path: string
+  rules: SafeBoxRule[]
+  children: Map<string, RouteTreeNode>
+}
+
+export interface RouteTreeRow {
+  key: string
+  label: string
+  path: string
+  depth: number
+  rules: SafeBoxRule[]
+  enabledCount: number
+  hasChildren: boolean
+  expanded: boolean
+  childCount: number
+  isRoot: boolean
+}
+
+export interface RouteBreadcrumbItem {
+  label: string
+  path: string
+  current: boolean
+}
+
+interface PathPatternMatch {
+  pattern: string
+  specificity: number
+}
+
+export interface RouteRuleMatch {
+  rule: SafeBoxRule
+  pattern: string
+  routePath: string
+  specificity: number
+  priority: number
+  inherited: boolean
+  rank: number
+  finalHit: boolean
+}
+
+export function displayPatterns(rule: SafeBoxRule) {
+  return rule.spec?.pathPatterns?.filter(Boolean) || []
+}
+
+export function normalizeRoutePattern(value: string) {
+  const trimmed = stripQueryAndFragment(value).trim()
+  if (!trimmed) {
+    return ''
+  }
+  const cleanPath = trimmed.replace(/\/{2,}/g, '/').replace(/\/+$/, '')
+  return cleanPath.startsWith('/') ? cleanPath || '/' : `/${cleanPath}`
+}
+
+export function routePathFromPattern(pattern: string) {
+  const normalized = normalizeRoutePattern(pattern)
+  if (normalized.endsWith('/**')) {
+    return normalized.slice(0, -3) || '/'
+  }
+  return normalized
+}
+
+export function buildRouteTreeRows(items: SafeBoxRule[], collapsedKeys: Set<string>) {
+  const root: RouteTreeNode = {
+    label: '附件',
+    path: '/',
+    rules: [],
+    children: new Map(),
+  }
+
+  items.forEach((rule) => {
+    displayPatterns(rule).forEach((pattern) => {
+      const routePath = routePathFromPattern(pattern)
+      const segments = routePath.split('/').filter(Boolean)
+      let current = root
+
+      if (!segments.length) {
+        addRuleToRoute(current, rule)
+        return
+      }
+
+      segments.forEach((segment) => {
+        const childPath = current.path === '/' ? `/${segment}` : `${current.path}/${segment}`
+        const existing = current.children.get(segment)
+        if (existing) {
+          current = existing
+          return
+        }
+
+        const child: RouteTreeNode = {
+          label: segment,
+          path: childPath,
+          rules: [],
+          children: new Map(),
+        }
+        current.children.set(segment, child)
+        current = child
+      })
+
+      addRuleToRoute(current, rule)
+    })
+  })
+
+  const rows: RouteTreeRow[] = []
+  const appendNode = (node: RouteTreeNode, depth: number) => {
+    const children = Array.from(node.children.values()).sort((left, right) =>
+      left.label.localeCompare(right.label),
+    )
+    const hasChildren = children.length > 0
+    const expanded = !collapsedKeys.has(node.path)
+
+    rows.push({
+      key: node.path,
+      label: node.label,
+      path: node.path,
+      depth,
+      rules: node.rules,
+      enabledCount: node.rules.filter((rule) => rule.spec?.enabled !== false).length,
+      hasChildren,
+      expanded,
+      childCount: children.length,
+      isRoot: node === root,
+    })
+
+    if (!expanded) {
+      return
+    }
+
+    children.forEach((child) => appendNode(child, depth + 1))
+  }
+
+  appendNode(root, 0)
+  return rows
+}
+
+export function buildRouteBreadcrumbs(path: string): RouteBreadcrumbItem[] {
+  const normalizedPath = normalizeRoutePattern(path || '/')
+  const segments = normalizedPath.split('/').filter(Boolean)
+  const breadcrumbs: RouteBreadcrumbItem[] = [
+    {
+      label: '附件',
+      path: '/',
+      current: normalizedPath === '/',
+    },
+  ]
+
+  let currentPath = ''
+  segments.forEach((segment) => {
+    currentPath = currentPath ? `${currentPath}/${segment}` : `/${segment}`
+    breadcrumbs.push({
+      label: segment,
+      path: currentPath,
+      current: currentPath === normalizedPath,
+    })
+  })
+
+  return breadcrumbs
+}
+
+export function buildRouteRuleMatches(items: SafeBoxRule[], path: string) {
+  const normalizedPath = normalizeRoutePattern(path || '/')
+  if (!normalizedPath) {
+    return []
+  }
+
+  const matches: RouteRuleMatch[] = []
+  items.forEach((rule) => {
+    if (rule.spec?.enabled === false) {
+      return
+    }
+    const pathMatch = findBestMatch(displayPatterns(rule), normalizedPath)
+    if (!pathMatch) {
+      return
+    }
+    const routePath = routePathFromPattern(pathMatch.pattern)
+    matches.push({
+      rule,
+      pattern: pathMatch.pattern,
+      routePath,
+      specificity: pathMatch.specificity,
+      priority: rulePriority(rule),
+      inherited: routePath !== normalizedPath,
+      rank: 0,
+      finalHit: false,
+    })
+  })
+
+  matches.sort(compareRouteRuleMatches)
+
+  return matches.map((match, index) => ({
+    ...match,
+    rank: index + 1,
+    finalHit: index === 0,
+  }))
+}
+
+function addRuleToRoute(node: RouteTreeNode, rule: SafeBoxRule) {
+  const name = rule.metadata?.name
+  if (name && node.rules.some((item) => item.metadata?.name === name)) {
+    return
+  }
+  node.rules.push(rule)
+}
+
+function findBestMatch(patterns: string[], path: string) {
+  return patterns
+    .map((pattern) => matchPattern(pattern, path))
+    .filter((match): match is PathPatternMatch => !!match)
+    .sort((left, right) => right.specificity - left.specificity)[0]
+}
+
+function matchPattern(pattern: string, path: string) {
+  if (!pattern.trim() || !path.trim()) {
+    return null
+  }
+  const normalizedPattern = normalizeRoutePattern(pattern)
+  const normalizedPath = normalizeRoutePattern(path)
+  if (!new RegExp(toRegex(normalizedPattern)).test(normalizedPath)) {
+    return null
+  }
+  return {
+    pattern: normalizedPattern,
+    specificity: specificity(normalizedPattern),
+  }
+}
+
+function toRegex(pattern: string) {
+  if (pattern === '/' || pattern === '/**') {
+    return '^/.*$'
+  }
+  if (!containsWildcard(pattern)) {
+    return `^${escapeRegex(pattern)}(?:/.*)?$`
+  }
+  if (pattern.endsWith('/**')) {
+    const prefix = pattern.slice(0, -3)
+    return `^${escapeRegex(prefix)}(?:/.*)?$`
+  }
+
+  let regex = '^'
+  for (let index = 0; index < pattern.length; index++) {
+    const current = pattern[index]
+    if (current === '*') {
+      const doubleStar = pattern[index + 1] === '*'
+      if (doubleStar) {
+        regex += '.*'
+        index++
+      } else {
+        regex += '[^/]*'
+      }
+      continue
+    }
+    if (current === '?') {
+      regex += '[^/]'
+      continue
+    }
+    regex += escapeRegex(current)
+  }
+  return `${regex}$`
+}
+
+function specificity(pattern: string) {
+  let wildcardCount = 0
+  let literalLength = 0
+  let segmentCount = 0
+  let inSegment = false
+  const effectivePattern = pattern.endsWith('/**') ? pattern.slice(0, -3) : pattern
+
+  for (let index = 0; index < effectivePattern.length; index++) {
+    const current = effectivePattern[index]
+    if (current === '*' || current === '?') {
+      wildcardCount++
+      inSegment = false
+      continue
+    }
+    if (current === '/') {
+      inSegment = false
+      continue
+    }
+    literalLength++
+    if (!inSegment) {
+      segmentCount++
+      inSegment = true
+    }
+  }
+
+  return segmentCount * 1000 + literalLength - wildcardCount * 100
+}
+
+function compareRouteRuleMatches(left: RouteRuleMatch, right: RouteRuleMatch) {
+  if (left.priority !== right.priority) {
+    return right.priority - left.priority
+  }
+  return right.specificity - left.specificity
+}
+
+function rulePriority(rule: SafeBoxRule) {
+  return rule.spec?.priority ?? 0
+}
+
+function stripQueryAndFragment(path: string) {
+  const queryIndex = path.indexOf('?')
+  const fragmentIndex = path.indexOf('#')
+  let endIndex = path.length
+  if (queryIndex >= 0) {
+    endIndex = Math.min(endIndex, queryIndex)
+  }
+  if (fragmentIndex >= 0) {
+    endIndex = Math.min(endIndex, fragmentIndex)
+  }
+  return path.slice(0, endIndex)
+}
+
+function containsWildcard(pattern: string) {
+  return pattern.includes('*') || pattern.includes('?')
+}
+
+function escapeRegex(value: string) {
+  return value.replace(/[\\.[\]{}()*+\-?^$|]/g, '\\$&')
+}

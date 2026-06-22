@@ -1,0 +1,47 @@
+package site.muyin.safebox;
+
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import run.halo.app.extension.Scheme;
+import run.halo.app.extension.SchemeManager;
+import run.halo.app.extension.index.IndexSpecs;
+import run.halo.app.plugin.BasePlugin;
+import run.halo.app.plugin.PluginContext;
+import site.muyin.safebox.scheme.SafeBoxRule;
+
+/**
+ * 保险箱插件入口。
+ *
+ * @author Lywq
+ * @since 1.0.0
+ */
+@Slf4j
+@Component
+public class SafeBoxPlugin extends BasePlugin {
+
+    private final SchemeManager schemeManager;
+
+    public SafeBoxPlugin(PluginContext pluginContext, SchemeManager schemeManager) {
+        super(pluginContext);
+        this.schemeManager = schemeManager;
+    }
+
+    @Override
+    public void start() {
+        schemeManager.register(SafeBoxRule.class, indexSpecs -> {
+            indexSpecs.add(IndexSpecs.<SafeBoxRule, String>single("spec.displayName", String.class)
+                .indexFunc(rule -> rule.getSpec() == null ? null : rule.getSpec().getDisplayName()));
+            indexSpecs.add(IndexSpecs.<SafeBoxRule, Boolean>single("spec.enabled", Boolean.class)
+                .indexFunc(rule -> rule.getSpec() == null ? null : rule.getSpec().getEnabled()));
+            indexSpecs.add(IndexSpecs.<SafeBoxRule, Integer>single("spec.priority", Integer.class)
+                .indexFunc(rule -> rule.getSpec() == null ? null : rule.getSpec().getPriority()));
+        });
+        log.info("SafeBox plugin started.");
+    }
+
+    @Override
+    public void stop() {
+        schemeManager.unregister(Scheme.buildFromType(SafeBoxRule.class));
+        log.info("SafeBox plugin stopped.");
+    }
+}

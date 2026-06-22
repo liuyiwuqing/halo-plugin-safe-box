@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="safeBoxLogoTitle safeBoxLogoDesc">
+  <title id="safeBoxLogoTitle">Safe Box plugin logo</title>
+  <desc id="safeBoxLogoDesc">A shield-shaped safe box protecting attachment routes with a password dial.</desc>
+  <defs>
+    <linearGradient id="safeBoxLogoBg" x1="42" y1="25" x2="213" y2="231" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#10243D"/>
+      <stop offset=".48" stop-color="#0E6B78"/>
+      <stop offset="1" stop-color="#0B1224"/>
+    </linearGradient>
+    <linearGradient id="safeBoxLogoShield" x1="83" y1="54" x2="169" y2="204" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F8FBFF"/>
+      <stop offset=".58" stop-color="#D7E8F4"/>
+      <stop offset="1" stop-color="#AFC9D9"/>
+    </linearGradient>
+    <linearGradient id="safeBoxLogoDoor" x1="96" y1="91" x2="162" y2="164" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#123655"/>
+      <stop offset="1" stop-color="#071827"/>
+    </linearGradient>
+    <filter id="safeBoxLogoShadow" x="28" y="24" width="200" height="216" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="14" stdDeviation="13" flood-color="#020617" flood-opacity=".36"/>
+    </filter>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#safeBoxLogoBg)"/>
+  <path d="M42 86h38c11 0 20 9 20 20v19" fill="none" stroke="#55E4CF" stroke-linecap="round" stroke-width="7"/>
+  <path d="M214 154h-37c-11 0-20-9-20-20v-13" fill="none" stroke="#6FA7FF" stroke-linecap="round" stroke-width="7"/>
+  <path d="M58 187h33c10 0 18-8 18-18v-17" fill="none" stroke="#F3C75A" stroke-linecap="round" stroke-width="7"/>
+  <circle cx="42" cy="86" r="8" fill="#55E4CF"/>
+  <circle cx="214" cy="154" r="8" fill="#6FA7FF"/>
+  <circle cx="58" cy="187" r="8" fill="#F3C75A"/>
+  <g filter="url(#safeBoxLogoShadow)">
+    <path d="M128 43 188 66v49c0 42-23 76-60 96-37-20-60-54-60-96V66l60-23Z" fill="url(#safeBoxLogoShield)"/>
+    <path d="M128 43 188 66v49c0 42-23 76-60 96-37-20-60-54-60-96V66l60-23Z" fill="none" stroke="#FFFFFF" stroke-opacity=".7" stroke-width="4"/>
+    <rect x="86" y="90" width="84" height="72" rx="20" fill="url(#safeBoxLogoDoor)"/>
+    <rect x="96" y="101" width="64" height="50" rx="14" fill="none" stroke="#7CDDD4" stroke-opacity=".32" stroke-width="4"/>
+    <circle cx="128" cy="126" r="19" fill="#E9F7FF" stroke="#55E4CF" stroke-width="5"/>
+    <circle cx="128" cy="126" r="6" fill="#123655"/>
+    <path d="M128 107v10M128 135v10M109 126h10M137 126h10M115 113l7 7M134 132l7 7M141 113l-7 7M122 132l-7 7" fill="none" stroke="#123655" stroke-linecap="round" stroke-width="4"/>
+    <path d="M86 175h84" stroke="#F3C75A" stroke-linecap="round" stroke-width="8"/>
+    <path d="M101 175h54" stroke="#FFF3B0" stroke-linecap="round" stroke-width="3"/>
+  </g>
+</svg>

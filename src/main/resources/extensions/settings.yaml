@@ -1,0 +1,24 @@
+apiVersion: v1alpha1
+kind: Setting
+metadata:
+  name: plugin-safebox-settings
+spec:
+  forms:
+    - group: general
+      label: 基础设置
+      formSchema:
+        - $formkit: switch
+          name: enabled
+          id: enabled
+          key: enabled
+          label: 启用附件保护
+          value: true
+          help: 关闭后所有保险箱规则临时失效，附件访问直接放行。
+        - $formkit: number
+          name: defaultTtlSeconds
+          id: defaultTtlSeconds
+          key: defaultTtlSeconds
+          label: 默认解锁有效期（秒）
+          value: 3600
+          validation: "required|min:60|max:604800"
+          help: 单条规则未设置有效期时使用该值。

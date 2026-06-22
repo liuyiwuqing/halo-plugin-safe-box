@@ -1,0 +1,133 @@
+package site.muyin.safebox.filter;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.mockito.Mockito;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.web.server.MockServerWebExchange;
+import reactor.core.publisher.Mono;
+import run.halo.app.plugin.ReactiveSettingFetcher;
+import run.halo.app.extension.Metadata;
+import site.muyin.safebox.model.SafeBoxSetting;
+import site.muyin.safebox.scheme.SafeBoxRule;
+import site.muyin.safebox.service.SafeBoxRuleService;
+import site.muyin.safebox.util.SafeBoxTokenService;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static site.muyin.safebox.constant.SafeBoxConstants.PUBLIC_UNLOCK_PAGE_PATH;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+class AttachmentProtectionWebFilterTest {
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "/login",
+        "/apis/console.safebox.muyin.site/v1alpha1/rules/list"
+    })
+    void nonAttachmentRequestShouldBypassAttachmentProtectionRuleMatching(String path) {
+        var settingFetcher = Mockito.mock(ReactiveSettingFetcher.class);
+        var ruleService = Mockito.mock(SafeBoxRuleService.class);
+        var filter = filter(settingFetcher, ruleService);
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get(path).build());
+        var chainInvoked = new AtomicBoolean(false);
+
+        filter.filter(exchange, next -> {
+            chainInvoked.set(true);
+            return Mono.empty();
+        }).block();
+
+        assertThat(chainInvoked).isTrue();
+        verifyNoInteractions(settingFetcher, ruleService);
+    }
+
+    @Test
+    void attachmentRequestShouldStillUseRuleMatching() {
+        var settingFetcher = Mockito.mock(ReactiveSettingFetcher.class);
+        var ruleService = Mockito.mock(SafeBoxRuleService.class);
+        var filter = filter(settingFetcher, ruleService);
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest
+            .get("/upload/private/report.pdf")
+            .build());
+        var chainInvoked = new AtomicBoolean(false);
+        Mockito.when(settingFetcher.fetch(SafeBoxSetting.GROUP, SafeBoxSetting.class))
+            .thenReturn(Mono.just(SafeBoxSetting.defaults()));
+        Mockito.when(ruleService.findMatchedRule("/upload/private/report.pdf"))
+            .thenReturn(Mono.empty());
+
+        filter.filter(exchange, next -> {
+            chainInvoked.set(true);
+            return Mono.empty();
+        }).block();
+
+        assertThat(chainInvoked).isTrue();
+        verify(settingFetcher).fetch(SafeBoxSetting.GROUP, SafeBoxSetting.class);
+        verify(ruleService).findMatchedRule("/upload/private/report.pdf");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD"})
+    void protectedAttachmentRequestShouldRedirectToFixedUnlockPageWithoutInvokingAttachmentHandler(
+        String methodName) {
+        var settingFetcher = Mockito.mock(ReactiveSettingFetcher.class);
+        var ruleService = Mockito.mock(SafeBoxRuleService.class);
+        var filter = new AttachmentProtectionWebFilter(
+            settingFetcher,
+            ruleService,
+            new SafeBoxTokenService()
+        );
+        var rule = rule("svg-rule", "/upload/**");
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest
+            .method(HttpMethod.valueOf(methodName), "/upload/gemini-svg.svg")
+            .build());
+        var attachmentHandlerInvoked = new AtomicBoolean(false);
+        Mockito.when(settingFetcher.fetch(SafeBoxSetting.GROUP, SafeBoxSetting.class))
+            .thenReturn(Mono.just(SafeBoxSetting.defaults()));
+        Mockito.when(ruleService.findMatchedRule("/upload/gemini-svg.svg"))
+            .thenReturn(Mono.just(rule));
+
+        filter.filter(exchange, next -> {
+            attachmentHandlerInvoked.set(true);
+            next.getResponse().getHeaders().setContentType(MediaType.valueOf("image/svg+xml"));
+            var buffer = next.getResponse().bufferFactory()
+                .wrap("<svg xmlns=\"http://www.w3.org/2000/svg\"/>".getBytes(StandardCharsets.UTF_8));
+            return next.getResponse().writeWith(Mono.just(buffer));
+        }).block();
+
+        assertThat(attachmentHandlerInvoked).isFalse();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.SEE_OTHER);
+        assertThat(exchange.getResponse().getHeaders().getLocation())
+            .hasPath(PUBLIC_UNLOCK_PAGE_PATH);
+        assertThat(exchange.getResponse().getHeaders().getLocation().getRawQuery())
+            .contains("path=/upload/gemini-svg.svg");
+        assertThat(exchange.getResponse().getBodyAsString().block()).isEmpty();
+    }
+
+    private static AttachmentProtectionWebFilter filter(ReactiveSettingFetcher settingFetcher,
+        SafeBoxRuleService ruleService) {
+        return new AttachmentProtectionWebFilter(
+            settingFetcher,
+            ruleService,
+            Mockito.mock(SafeBoxTokenService.class)
+        );
+    }
+
+    private static SafeBoxRule rule(String name, String pathPattern) {
+        var metadata = new Metadata();
+        metadata.setName(name);
+        var rule = new SafeBoxRule();
+        rule.setMetadata(metadata);
+        rule.setSpec(new SafeBoxRule.Spec()
+            .setDisplayName(name)
+            .setEnabled(true)
+            .setPathPatterns(List.of(pathPattern)));
+        return rule;
+    }
+}

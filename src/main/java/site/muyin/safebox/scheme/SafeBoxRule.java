@@ -1,0 +1,69 @@
+package site.muyin.safebox.scheme;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.List;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.NoArgsConstructor;
+import lombok.experimental.Accessors;
+import run.halo.app.extension.AbstractExtension;
+import run.halo.app.extension.GVK;
+import site.muyin.safebox.constant.SafeBoxConstants;
+
+/**
+ * 附件保护规则。
+ *
+ * @author Lywq
+ * @since 1.0.0
+ */
+@Data
+@Accessors(chain = true)
+@EqualsAndHashCode(callSuper = true)
+@AllArgsConstructor
+@NoArgsConstructor
+@GVK(
+    group = SafeBoxConstants.EXTENSION_GROUP,
+    version = "v1alpha1",
+    kind = "SafeBoxRule",
+    plural = "safeboxrules",
+    singular = "safeboxrule"
+)
+public class SafeBoxRule extends AbstractExtension {
+
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+    private Spec spec;
+
+    @Data
+    @Accessors(chain = true)
+    @Schema(name = "SafeBoxRuleSpec")
+    public static class Spec {
+
+        @Schema(description = "规则名称", requiredMode = Schema.RequiredMode.REQUIRED, maxLength = 80)
+        private String displayName;
+
+        @Schema(description = "规则说明", maxLength = 500)
+        private String description;
+
+        @Schema(description = "是否启用")
+        private Boolean enabled;
+
+        @Schema(description = "附件保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符")
+        private List<String> pathPatterns;
+
+        @Schema(description = "密码哈希，格式为 sha256$salt$hash")
+        private String passwordHash;
+
+        @Schema(description = "优先级，数字越大越先匹配")
+        private Integer priority;
+
+        @Schema(description = "解锁有效期，单位秒")
+        private Long ttlSeconds;
+
+        @Schema(description = "创建时间")
+        private String createTime;
+
+        @Schema(description = "更新时间")
+        private String updateTime;
+    }
+}

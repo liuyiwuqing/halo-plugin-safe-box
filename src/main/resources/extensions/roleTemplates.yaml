@@ -1,0 +1,75 @@
+apiVersion: v1alpha1
+kind: Role
+metadata:
+  name: rt-console.safebox.muyin.site-rules
+  labels:
+    halo.run/role-template: "true"
+  annotations:
+    rbac.authorization.halo.run/ui-permissions: |
+      ["plugin:safebox:rule:view"]
+    rbac.authorization.halo.run/display-name: "查看保险箱规则"
+    rbac.authorization.halo.run/module: "保险箱"
+rules:
+  - apiGroups:
+      - console.safebox.muyin.site
+    resources:
+      - rules
+    verbs:
+      - get
+      - list
+  - nonResourceURLs:
+      - /apis/console.safebox.muyin.site/v1alpha1/rules/match-preview
+    verbs:
+      - get
+---
+apiVersion: v1alpha1
+kind: Role
+metadata:
+  name: rt-console.safebox.muyin.site-rules-manage
+  labels:
+    halo.run/role-template: "true"
+  annotations:
+    rbac.authorization.halo.run/dependencies: |
+      ["rt-console.safebox.muyin.site-rules"]
+    rbac.authorization.halo.run/ui-permissions: |
+      ["plugin:safebox:rule:manage"]
+    rbac.authorization.halo.run/display-name: "管理保险箱规则"
+    rbac.authorization.halo.run/module: "保险箱"
+rules:
+  - apiGroups:
+      - console.safebox.muyin.site
+    resources:
+      - rules
+      - rules/delete
+    verbs:
+      - get
+      - list
+      - create
+      - update
+      - delete
+  - nonResourceURLs:
+      - /apis/console.safebox.muyin.site/v1alpha1/rules/create
+      - /apis/console.safebox.muyin.site/v1alpha1/rules/update
+    verbs:
+      - create
+      - update
+---
+apiVersion: v1alpha1
+kind: Role
+metadata:
+  name: rt-public.safebox.muyin.site-unlock-anonymous
+  labels:
+    halo.run/role-template: "true"
+    halo.run/hidden: "true"
+    rbac.authorization.halo.run/aggregate-to-anonymous: "true"
+rules:
+  - apiGroups:
+      - public.safebox.muyin.site
+    resources:
+      - unlock
+    verbs:
+      - create
+  - nonResourceURLs:
+      - /apis/public.safebox.muyin.site/v1alpha1/unlock
+    verbs:
+      - create

@@ -1,0 +1,814 @@
+<script setup lang="ts">
+import type { Attachment } from '@halo-dev/api-client'
+import {
+  IconLockPasswordLine,
+  Toast,
+  VButton,
+  VLoading,
+  VModal,
+  VStatusDot,
+} from '@halo-dev/components'
+import { computed, onMounted, reactive, ref } from 'vue'
+import {
+  createSafeBoxRule,
+  previewSafeBoxRuleMatch,
+  type SafeBoxRuleMatchPreview,
+  type SafeBoxRuleMatchPreviewItem,
+} from '../api'
+import {
+  attachmentSafeBoxAccessMethods,
+  buildAttachmentSafeBoxRuleRequestFromForm,
+  createDefaultAttachmentSafeBoxRuleForm,
+  getAttachmentDisplayName,
+  normalizeRulePathPatterns,
+  resolveAttachmentRulePath,
+  type AttachmentSafeBoxAccessMethodType,
+} from './attachment-safe-box-rule-core'
+
+const props = defineProps<{
+  attachment: Attachment
+}>()
+
+const emit = defineEmits<{
+  close: []
+}>()
+
+const visible = ref(false)
+const saving = ref(false)
+const previewLoading = ref(false)
+const previewError = ref('')
+const matchPreview = ref<SafeBoxRuleMatchPreview | null>(null)
+const attachmentName = computed(() => getAttachmentDisplayName(props.attachment))
+const attachmentPath = computed(() => resolveAttachmentRulePath(props.attachment.status?.permalink))
+const previewMatches = computed(() => matchPreview.value?.matches || [])
+const previewFinalMatch = computed(() => previewMatches.value[0] || null)
+const previewFinalRuleName = computed(() =>
+  previewFinalMatch.value ? previewRuleDisplayName(previewFinalMatch.value) : '未命名规则',
+)
+const exactExistingRuleMatch = computed(
+  () => previewMatches.value.find((match) => isExactAttachmentPathMatch(match)) || null,
+)
+const exactExistingRuleName = computed(() =>
+  exactExistingRuleMatch.value
+    ? previewRuleDisplayName(exactExistingRuleMatch.value)
+    : '未命名规则',
+)
+const hasRuleHit = computed(() => !!previewFinalMatch.value)
+const hasExactExistingRule = computed(() => !!exactExistingRuleMatch.value)
+const submitDisabled = computed(
+  () => !attachmentPath.value || previewLoading.value || hasExactExistingRule.value,
+)
+const form = reactive(createDefaultAttachmentSafeBoxRuleForm(props.attachment))
+const selectedMethod = computed(
+  () =>
+    attachmentSafeBoxAccessMethods.find((method) => method.type === form.accessMethod) ||
+    attachmentSafeBoxAccessMethods[0],
+)
+let previewRequestId = 0
+
+onMounted(() => {
+  visible.value = true
+  void fetchMatchPreview()
+})
+
+function selectAccessMethod(type: AttachmentSafeBoxAccessMethodType) {
+  form.accessMethod = type
+}
+
+function handleClose() {
+  if (saving.value) {
+    return
+  }
+  visible.value = false
+  emit('close')
+}
+
+async function handleSubmit() {
+  if (hasExactExistingRule.value) {
+    Toast.warning('该附件路径已有启用保险箱规则，不能重复创建')
+    return
+  }
+  if (!validateForm()) {
+    return
+  }
+
+  const request = buildAttachmentSafeBoxRuleRequestFromForm(props.attachment, form)
+  if (!request) {
+    Toast.warning('当前访问方式配置不完整')
+    return
+  }
+
+  saving.value = true
+  try {
+    await createSafeBoxRule(request)
+    Toast.success(`已为「${attachmentName.value}」创建保险箱规则`)
+    visible.value = false
+    emit('close')
+  } catch (error) {
+    Toast.error(getErrorMessage(error, '创建保险箱规则失败'))
+  } finally {
+    saving.value = false
+  }
+}
+
+function validateForm() {
+  if (!attachmentPath.value) {
+    Toast.warning('该附件没有固定访问地址，无法创建保险箱规则')
+    return false
+  }
+  if (!form.displayName.trim()) {
+    Toast.warning('规则名称不能为空')
+    return false
+  }
+  if (!normalizeRulePathPatterns(attachmentPath.value).length) {
+    Toast.warning('至少填写一个保护路径')
+    return false
+  }
+  if (form.accessMethod === 'password' && !form.password.trim()) {
+    Toast.warning('访问密码不能为空')
+    return false
+  }
+  if ((Number(form.ttlSeconds) || 0) < 60) {
+    Toast.warning('解锁有效期不能小于 60 秒')
+    return false
+  }
+  return true
+}
+
+async function fetchMatchPreview() {
+  const path = attachmentPath.value
+  const requestId = ++previewRequestId
+  matchPreview.value = null
+  previewError.value = ''
+
+  if (!path) {
+    previewLoading.value = false
+    return
+  }
+
+  previewLoading.value = true
+  try {
+    const result = await previewSafeBoxRuleMatch(path)
+    if (requestId === previewRequestId) {
+      matchPreview.value = result
+    }
+  } catch (error) {
+    if (requestId === previewRequestId) {
+      previewError.value = getErrorMessage(error, '预览附件路径命中失败')
+    }
+  } finally {
+    if (requestId === previewRequestId) {
+      previewLoading.value = false
+    }
+  }
+}
+
+function previewRuleDisplayName(match: SafeBoxRuleMatchPreviewItem) {
+  return match.displayName || match.ruleName || '未命名规则'
+}
+
+function previewMatchStatusText(match: SafeBoxRuleMatchPreviewItem) {
+  return match.finalHit ? '最终命中' : `候选 #${match.rank || '-'}`
+}
+
+function previewMatchState(match: SafeBoxRuleMatchPreviewItem) {
+  return match.finalHit ? 'success' : 'default'
+}
+
+function previewWarningTitle() {
+  return hasExactExistingRule.value
+    ? '已存在该附件的精确路径规则'
+    : '已有父级或通配规则命中该附件路径'
+}
+
+function previewWarningDescription() {
+  if (hasExactExistingRule.value) {
+    return `精确规则为「${exactExistingRuleName.value}」，不能重复创建。`
+  }
+  return `最终生效规则为「${previewFinalRuleName.value}」，仍可创建当前附件的精确路径规则。`
+}
+
+function isExactAttachmentPathMatch(match: SafeBoxRuleMatchPreviewItem) {
+  const [matchedPattern] = normalizeRulePathPatterns(match.matchedPattern || '')
+  return (
+    !!matchedPattern && matchedPattern === attachmentPath.value && !hasPathWildcard(matchedPattern)
+  )
+}
+
+function hasPathWildcard(pattern: string) {
+  return pattern.includes('*') || pattern.includes('?')
+}
+
+function getErrorMessage(error: unknown, fallback: string) {
+  if (typeof error === 'object' && error !== null && 'response' in error) {
+    const response = (error as { response?: { data?: { detail?: string; message?: string } } })
+      .response
+    return response?.data?.detail || response?.data?.message || fallback
+  }
+  if (error instanceof Error) {
+    return error.message
+  }
+  return fallback
+}
+</script>
+
+<template>
+  <VModal
+    v-model:visible="visible"
+    title="新增保险箱规则"
+    :width="720"
+    :layer-closable="!saving"
+    mount-to-body
+    @close="handleClose"
+  >
+    <div class="safe-box-attachment-modal">
+      <section class="safe-box-attachment-modal__summary">
+        <div class="safe-box-attachment-modal__icon">
+          <IconLockPasswordLine />
+        </div>
+        <div class="safe-box-attachment-modal__summary-main">
+          <div class="safe-box-attachment-modal__eyebrow">附件保护</div>
+          <h3 class="safe-box-attachment-modal__title">{{ attachmentName }}</h3>
+          <p class="safe-box-attachment-modal__path">
+            {{ attachmentPath || '该附件暂无固定访问地址' }}
+          </p>
+        </div>
+        <VStatusDot
+          :state="attachmentPath ? 'success' : 'warning'"
+          :text="attachmentPath ? '可配置' : '缺少地址'"
+        />
+      </section>
+
+      <section class="safe-box-attachment-modal__section">
+        <div class="safe-box-attachment-modal__section-head">
+          <h4>命中预览</h4>
+          <p>按后端实际匹配结果展示，优先比较 priority，再比较 specificity。</p>
+        </div>
+
+        <div class="safe-box-attachment-preview" aria-live="polite">
+          <div v-if="previewLoading" class="safe-box-attachment-preview__loading">
+            <VLoading />
+          </div>
+
+          <p
+            v-else-if="previewError"
+            class="safe-box-attachment-preview__notice safe-box-attachment-preview__notice--error"
+          >
+            {{ previewError }}
+          </p>
+
+          <template v-else-if="matchPreview">
+            <div v-if="hasRuleHit" class="safe-box-attachment-preview__warning">
+              <strong>{{ previewWarningTitle() }}</strong>
+              <span>{{ previewWarningDescription() }}</span>
+            </div>
+
+            <div
+              class="safe-box-attachment-preview__summary"
+              :class="{ 'safe-box-attachment-preview__summary--empty': !previewMatches.length }"
+            >
+              <div>
+                <span class="safe-box-attachment-preview__label">规范化路径</span>
+                <code class="safe-box-attachment-preview__path">
+                  {{ matchPreview.normalizedPath || '-' }}
+                </code>
+              </div>
+              <div>
+                <span class="safe-box-attachment-preview__label">最终规则</span>
+                <strong class="safe-box-attachment-preview__final">
+                  {{ previewFinalMatch ? previewRuleDisplayName(previewFinalMatch) : '未命中' }}
+                </strong>
+              </div>
+              <div>
+                <span class="safe-box-attachment-preview__label">排序</span>
+                <strong>priority / specificity</strong>
+              </div>
+            </div>
+
+            <div v-if="previewMatches.length" class="safe-box-attachment-preview__list">
+              <article
+                v-for="match in previewMatches"
+                :key="`${match.rank}-${match.ruleName}`"
+                class="safe-box-attachment-preview__item"
+                :class="{ 'safe-box-attachment-preview__item--final': match.finalHit }"
+              >
+                <div class="safe-box-attachment-preview__item-main">
+                  <div class="safe-box-attachment-preview__item-head">
+                    <span class="safe-box-attachment-preview__rank">#{{ match.rank }}</span>
+                    <VStatusDot
+                      :state="previewMatchState(match)"
+                      :text="previewMatchStatusText(match)"
+                    />
+                    <h5 class="safe-box-attachment-preview__name">
+                      {{ previewRuleDisplayName(match) }}
+                    </h5>
+                  </div>
+                  <code class="safe-box-attachment-preview__pattern">
+                    {{ match.matchedPattern || '-' }}
+                  </code>
+                  <p v-if="match.description" class="safe-box-attachment-preview__description">
+                    {{ match.description }}
+                  </p>
+                </div>
+
+                <dl class="safe-box-attachment-preview__meta">
+                  <div>
+                    <dt>来源路径</dt>
+                    <dd>{{ match.sourcePath || '-' }}</dd>
+                  </div>
+                  <div>
+                    <dt>priority</dt>
+                    <dd>{{ match.priority ?? 0 }}</dd>
+                  </div>
+                  <div>
+                    <dt>specificity</dt>
+                    <dd>{{ match.specificity ?? 0 }}</dd>
+                  </div>
+                </dl>
+              </article>
+            </div>
+
+            <p v-else class="safe-box-attachment-preview__notice">没有启用规则命中该附件路径。</p>
+          </template>
+
+          <p v-else class="safe-box-attachment-preview__notice">
+            该附件暂无固定访问地址，无法预览命中规则。
+          </p>
+        </div>
+      </section>
+
+      <section class="safe-box-attachment-modal__section">
+        <div class="safe-box-attachment-modal__section-head">
+          <h4>访问方式</h4>
+          <p>选择该附件的访问校验方式。</p>
+        </div>
+        <div class="safe-box-access-methods">
+          <button
+            v-for="method in attachmentSafeBoxAccessMethods"
+            :key="method.type"
+            class="safe-box-access-method"
+            :class="{ 'safe-box-access-method--active': method.type === form.accessMethod }"
+            type="button"
+            @click="selectAccessMethod(method.type)"
+          >
+            <span class="safe-box-access-method__label">{{ method.label }}</span>
+            <span class="safe-box-access-method__description">{{ method.description }}</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="safe-box-attachment-modal__section">
+        <div class="safe-box-attachment-modal__section-head">
+          <h4>规则配置</h4>
+          <p>{{ selectedMethod.description }}</p>
+        </div>
+        <div class="safe-box-attachment-modal__grid">
+          <label class="safe-box-field safe-box-field--wide">
+            <span>规则名称</span>
+            <input v-model="form.displayName" type="text" />
+          </label>
+          <label class="safe-box-field safe-box-field--wide">
+            <span>保护路径</span>
+            <textarea v-model="form.pathPatternsText" readonly rows="3"></textarea>
+          </label>
+          <label class="safe-box-field safe-box-field--wide">
+            <span>规则说明</span>
+            <textarea v-model="form.description" rows="2"></textarea>
+          </label>
+          <label
+            v-if="form.accessMethod === 'password'"
+            class="safe-box-field safe-box-field--wide"
+          >
+            <span>访问密码</span>
+            <input v-model="form.password" autocomplete="new-password" type="password" />
+          </label>
+          <label class="safe-box-field">
+            <span>优先级</span>
+            <input v-model.number="form.priority" type="number" />
+          </label>
+          <label class="safe-box-field">
+            <span>解锁有效期（秒）</span>
+            <input v-model.number="form.ttlSeconds" min="60" type="number" />
+          </label>
+          <label class="safe-box-check">
+            <input v-model="form.enabled" type="checkbox" />
+            <span>创建后立即启用</span>
+          </label>
+        </div>
+      </section>
+    </div>
+
+    <template #footer>
+      <div class="safe-box-attachment-modal__footer">
+        <VButton type="secondary" @click="handleClose">取消</VButton>
+        <VButton :disabled="submitDisabled" :loading="saving" type="primary" @click="handleSubmit">
+          {{ hasExactExistingRule ? '已存在规则' : '创建规则' }}
+        </VButton>
+      </div>
+    </template>
+  </VModal>
+</template>
+
+<style scoped>
+.safe-box-attachment-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: #111827;
+}
+
+.safe-box-attachment-modal__summary {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #f9fafb;
+}
+
+.safe-box-attachment-modal__icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 8px;
+  color: #0f766e;
+  background: #ccfbf1;
+}
+
+.safe-box-attachment-modal__icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.safe-box-attachment-modal__summary-main {
+  min-width: 0;
+}
+
+.safe-box-attachment-modal__eyebrow {
+  font-size: 12px;
+  line-height: 18px;
+  color: #6b7280;
+}
+
+.safe-box-attachment-modal__title {
+  margin: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.safe-box-attachment-modal__path {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 18px;
+  color: #4b5563;
+}
+
+.safe-box-attachment-modal__section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.safe-box-attachment-modal__section-head h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 22px;
+}
+
+.safe-box-attachment-modal__section-head p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: #6b7280;
+}
+
+.safe-box-access-methods {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.safe-box-access-method {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  text-align: left;
+  cursor: pointer;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.safe-box-access-method--active {
+  border-color: #0f766e;
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
+}
+
+.safe-box-access-method__label {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 20px;
+}
+
+.safe-box-access-method__description {
+  font-size: 12px;
+  line-height: 18px;
+  color: #6b7280;
+}
+
+.safe-box-attachment-preview {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+
+.safe-box-attachment-preview__loading {
+  display: grid;
+  min-height: 96px;
+  place-items: center;
+}
+
+.safe-box-attachment-preview__notice,
+.safe-box-attachment-preview__warning,
+.safe-box-attachment-preview__summary,
+.safe-box-attachment-preview__item {
+  border-radius: 8px;
+}
+
+.safe-box-attachment-preview__notice {
+  margin: 0;
+  padding: 11px 12px;
+  border: 1px dashed #cbd5e1;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.safe-box-attachment-preview__notice--error {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.safe-box-attachment-preview__warning {
+  display: grid;
+  gap: 3px;
+  padding: 12px;
+  border: 1px solid #f59e0b;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.safe-box-attachment-preview__warning strong {
+  color: #78350f;
+  font-weight: 700;
+}
+
+.safe-box-attachment-preview__summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(120px, 0.6fr);
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #bfdbfe;
+  background: #f8fbff;
+}
+
+.safe-box-attachment-preview__summary--empty {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+}
+
+.safe-box-attachment-preview__label {
+  display: block;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.safe-box-attachment-preview__path,
+.safe-box-attachment-preview__final,
+.safe-box-attachment-preview__summary strong {
+  display: block;
+  max-width: 100%;
+  margin-top: 4px;
+  overflow: hidden;
+  color: #111827;
+  font-size: 13px;
+  line-height: 19px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.safe-box-attachment-preview__path,
+.safe-box-attachment-preview__pattern {
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace;
+}
+
+.safe-box-attachment-preview__list {
+  display: grid;
+  gap: 10px;
+}
+
+.safe-box-attachment-preview__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.62fr);
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  background: #fcfcfd;
+}
+
+.safe-box-attachment-preview__item--final {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.safe-box-attachment-preview__item-main {
+  min-width: 0;
+}
+
+.safe-box-attachment-preview__item-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.safe-box-attachment-preview__rank {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.safe-box-attachment-preview__name {
+  margin: 0;
+  overflow: hidden;
+  color: #111827;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.safe-box-attachment-preview__pattern {
+  display: block;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  color: #374151;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.safe-box-attachment-preview__description {
+  margin: 6px 0 0;
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.safe-box-attachment-preview__meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.safe-box-attachment-preview__meta div {
+  min-width: 0;
+}
+
+.safe-box-attachment-preview__meta dt {
+  color: #9ca3af;
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.safe-box-attachment-preview__meta dd {
+  margin: 4px 0 0;
+  overflow: hidden;
+  color: #374151;
+  font-size: 13px;
+  line-height: 19px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.safe-box-attachment-modal__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.safe-box-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  color: #374151;
+}
+
+.safe-box-field--wide {
+  grid-column: 1 / -1;
+}
+
+.safe-box-field input,
+.safe-box-field textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #111827;
+  font: inherit;
+  font-weight: 400;
+  outline: none;
+}
+
+.safe-box-field input {
+  height: 36px;
+  padding: 0 10px;
+}
+
+.safe-box-field textarea {
+  resize: vertical;
+  padding: 8px 10px;
+}
+
+.safe-box-field input:focus,
+.safe-box-field textarea:focus {
+  border-color: #0f766e;
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
+}
+
+.safe-box-check {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 20px;
+  color: #374151;
+}
+
+.safe-box-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: #0f766e;
+}
+
+.safe-box-attachment-modal__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .safe-box-attachment-modal__summary {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+
+  .safe-box-attachment-modal__summary :deep(.status-dot) {
+    grid-column: 1 / -1;
+  }
+
+  .safe-box-attachment-modal__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .safe-box-attachment-preview__summary,
+  .safe-box-attachment-preview__item,
+  .safe-box-attachment-preview__meta {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

@@ -1,0 +1,687 @@
+{
+  "openapi" : "3.0.1",
+  "info" : {
+    "title" : "Halo",
+    "version" : "2.25.2"
+  },
+  "servers" : [ {
+    "url" : "http://127.0.0.1:8090",
+    "description" : "Generated server url"
+  } ],
+  "security" : [ {
+    "basicAuth" : [ ],
+    "bearerAuth" : [ ]
+  } ],
+  "paths" : {
+    "/apis/console.safebox.muyin.site/v1alpha1/rules/create" : {
+      "post" : {
+        "description" : "创建保险箱规则",
+        "operationId" : "safebox-rule-create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SafeBoxRuleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "default" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SafeBoxRule"
+                }
+              }
+            },
+            "description" : "default response"
+          }
+        },
+        "tags" : [ "console.safebox.muyin.site/v1alpha1/SafeBox" ]
+      }
+    },
+    "/apis/console.safebox.muyin.site/v1alpha1/rules/list" : {
+      "get" : {
+        "description" : "获取保险箱规则列表",
+        "operationId" : "safebox-rule-list",
+        "parameters" : [ {
+          "description" : "Page number. Default is 0.",
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Size number. Default is 0.",
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Label selector. e.g.: hidden!=true",
+          "in" : "query",
+          "name" : "labelSelector",
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
+          "description" : "Field selector. e.g.: metadata.name==halo",
+          "in" : "query",
+          "name" : "fieldSelector",
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
+          "description" : "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
+          "description" : "规则关键词",
+          "in" : "query",
+          "name" : "keyword",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "是否启用",
+          "in" : "query",
+          "name" : "enabled",
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "default" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SafeBoxRuleList"
+                }
+              }
+            },
+            "description" : "default response"
+          }
+        },
+        "tags" : [ "console.safebox.muyin.site/v1alpha1/SafeBox" ]
+      }
+    },
+    "/apis/console.safebox.muyin.site/v1alpha1/rules/match-preview" : {
+      "get" : {
+        "description" : "预览附件路径命中的保险箱规则",
+        "operationId" : "safebox-rule-match-preview",
+        "parameters" : [ {
+          "description" : "附件 URL 或路径",
+          "in" : "query",
+          "name" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "default" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SafeBoxRuleMatchPreview"
+                }
+              }
+            },
+            "description" : "default response"
+          }
+        },
+        "tags" : [ "console.safebox.muyin.site/v1alpha1/SafeBox" ]
+      }
+    },
+    "/apis/console.safebox.muyin.site/v1alpha1/rules/update" : {
+      "post" : {
+        "description" : "更新保险箱规则",
+        "operationId" : "safebox-rule-update",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SafeBoxRuleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "default" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SafeBoxRule"
+                }
+              }
+            },
+            "description" : "default response"
+          }
+        },
+        "tags" : [ "console.safebox.muyin.site/v1alpha1/SafeBox" ]
+      }
+    },
+    "/apis/console.safebox.muyin.site/v1alpha1/rules/{name}" : {
+      "get" : {
+        "description" : "获取保险箱规则详情",
+        "operationId" : "safebox-rule-detail",
+        "parameters" : [ {
+          "description" : "规则资源名",
+          "in" : "path",
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "default" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SafeBoxRule"
+                }
+              }
+            },
+            "description" : "default response"
+          }
+        },
+        "tags" : [ "console.safebox.muyin.site/v1alpha1/SafeBox" ]
+      }
+    },
+    "/apis/console.safebox.muyin.site/v1alpha1/rules/{name}/delete" : {
+      "delete" : {
+        "description" : "删除保险箱规则",
+        "operationId" : "safebox-rule-delete",
+        "parameters" : [ {
+          "description" : "规则资源名",
+          "in" : "path",
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "default" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SafeBoxRule"
+                }
+              }
+            },
+            "description" : "default response"
+          }
+        },
+        "tags" : [ "console.safebox.muyin.site/v1alpha1/SafeBox" ]
+      }
+    },
+    "/apis/public.safebox.muyin.site/v1alpha1/unlock" : {
+      "post" : {
+        "description" : "解锁受保护附件",
+        "operationId" : "safebox-unlock",
+        "responses" : { },
+        "tags" : [ "public.safebox.muyin.site/v1alpha1/SafeBox" ]
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "AddOperation" : {
+        "required" : [ "op", "path", "value" ],
+        "type" : "object",
+        "properties" : {
+          "op" : {
+            "type" : "string",
+            "enum" : [ "add" ]
+          },
+          "path" : {
+            "pattern" : "^(/[^/~]*(~[01][^/~]*)*)*$",
+            "type" : "string",
+            "description" : "A JSON Pointer path pointing to the location to move/copy from.",
+            "example" : "/a/b/c"
+          },
+          "value" : {
+            "description" : "Value can be any JSON value"
+          }
+        }
+      },
+      "CopyOperation" : {
+        "required" : [ "op", "from", "path" ],
+        "type" : "object",
+        "properties" : {
+          "from" : {
+            "pattern" : "^(/[^/~]*(~[01][^/~]*)*)*$",
+            "type" : "string",
+            "description" : "A JSON Pointer path pointing to the location to move/copy from.",
+            "example" : "/a/b/c"
+          },
+          "op" : {
+            "type" : "string",
+            "enum" : [ "copy" ]
+          },
+          "path" : {
+            "pattern" : "^(/[^/~]*(~[01][^/~]*)*)*$",
+            "type" : "string",
+            "description" : "A JSON Pointer path pointing to the location to move/copy from.",
+            "example" : "/a/b/c"
+          }
+        }
+      },
+      "JsonPatch" : {
+        "minItems" : 1,
+        "uniqueItems" : true,
+        "type" : "array",
+        "description" : "JSON schema for JSONPatch operations",
+        "items" : {
+          "oneOf" : [ {
+            "$ref" : "#/components/schemas/AddOperation"
+          }, {
+            "$ref" : "#/components/schemas/ReplaceOperation"
+          }, {
+            "$ref" : "#/components/schemas/TestOperation"
+          }, {
+            "$ref" : "#/components/schemas/RemoveOperation"
+          }, {
+            "$ref" : "#/components/schemas/MoveOperation"
+          }, {
+            "$ref" : "#/components/schemas/CopyOperation"
+          } ]
+        }
+      },
+      "Match" : {
+        "type" : "object",
+        "properties" : {
+          "description" : {
+            "type" : "string",
+            "description" : "规则说明"
+          },
+          "displayName" : {
+            "type" : "string",
+            "description" : "规则名称"
+          },
+          "finalHit" : {
+            "type" : "boolean",
+            "description" : "是否为最终生效规则"
+          },
+          "matchedPattern" : {
+            "type" : "string",
+            "description" : "命中的路径模式"
+          },
+          "priority" : {
+            "type" : "integer",
+            "description" : "规则优先级",
+            "format" : "int32"
+          },
+          "rank" : {
+            "type" : "integer",
+            "description" : "命中排序，从 1 开始",
+            "format" : "int32"
+          },
+          "ruleName" : {
+            "type" : "string",
+            "description" : "规则资源名"
+          },
+          "sourcePath" : {
+            "type" : "string",
+            "description" : "命中来源路径"
+          },
+          "specificity" : {
+            "type" : "integer",
+            "description" : "路径匹配 specificity",
+            "format" : "int32"
+          }
+        },
+        "description" : "附件路径规则命中项"
+      },
+      "Metadata" : {
+        "required" : [ "name" ],
+        "type" : "object",
+        "properties" : {
+          "annotations" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "description" : "Annotations are like key-value format."
+          },
+          "creationTimestamp" : {
+            "type" : "string",
+            "description" : "Creation timestamp of the Extension.",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "deletionTimestamp" : {
+            "type" : "string",
+            "description" : "Deletion timestamp of the Extension.",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "finalizers" : {
+            "uniqueItems" : true,
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string",
+              "nullable" : true
+            }
+          },
+          "generateName" : {
+            "type" : "string",
+            "description" : "The name field will be generated automatically according to the given generateName field"
+          },
+          "labels" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "description" : "Labels are like key-value format."
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "Metadata name"
+          },
+          "version" : {
+            "type" : "integer",
+            "description" : "Current version of the Extension. It will be bumped up every update.",
+            "format" : "int64",
+            "nullable" : true
+          }
+        },
+        "description" : "Metadata of Extension."
+      },
+      "MoveOperation" : {
+        "required" : [ "op", "from", "path" ],
+        "type" : "object",
+        "properties" : {
+          "from" : {
+            "pattern" : "^(/[^/~]*(~[01][^/~]*)*)*$",
+            "type" : "string",
+            "description" : "A JSON Pointer path pointing to the location to move/copy from.",
+            "example" : "/a/b/c"
+          },
+          "op" : {
+            "type" : "string",
+            "enum" : [ "move" ]
+          },
+          "path" : {
+            "pattern" : "^(/[^/~]*(~[01][^/~]*)*)*$",
+            "type" : "string",
+            "description" : "A JSON Pointer path pointing to the location to move/copy from.",
+            "example" : "/a/b/c"
+          }
+        }
+      },
+      "RemoveOperation" : {
+        "required" : [ "op", "path" ],
+        "type" : "object",
+        "properties" : {
+          "op" : {
+            "type" : "string",
+            "enum" : [ "remove" ]
+          },
+          "path" : {
+            "pattern" : "^(/[^/~]*(~[01][^/~]*)*)*$",
+            "type" : "string",
+            "description" : "A JSON Pointer path pointing to the location to move/copy from.",
+            "example" : "/a/b/c"
+          }
+        }
+      },
+      "ReplaceOperation" : {
+        "required" : [ "op", "path", "value" ],
+        "type" : "object",
+        "properties" : {
+          "op" : {
+            "type" : "string",
+            "enum" : [ "replace" ]
+          },
+          "path" : {
+            "pattern" : "^(/[^/~]*(~[01][^/~]*)*)*$",
+            "type" : "string",
+            "description" : "A JSON Pointer path pointing to the location to move/copy from.",
+            "example" : "/a/b/c"
+          },
+          "value" : {
+            "description" : "Value can be any JSON value"
+          }
+        }
+      },
+      "SafeBoxRule" : {
+        "required" : [ "apiVersion", "kind", "metadata", "spec" ],
+        "type" : "object",
+        "properties" : {
+          "apiVersion" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "metadata" : {
+            "$ref" : "#/components/schemas/Metadata"
+          },
+          "spec" : {
+            "$ref" : "#/components/schemas/SafeBoxRuleSpec"
+          }
+        }
+      },
+      "SafeBoxRuleList" : {
+        "required" : [ "first", "hasNext", "hasPrevious", "items", "last", "page", "size", "total", "totalPages" ],
+        "type" : "object",
+        "properties" : {
+          "first" : {
+            "type" : "boolean",
+            "description" : "Indicates whether current page is the first page."
+          },
+          "hasNext" : {
+            "type" : "boolean",
+            "description" : "Indicates whether current page has previous page."
+          },
+          "hasPrevious" : {
+            "type" : "boolean",
+            "description" : "Indicates whether current page has previous page."
+          },
+          "items" : {
+            "type" : "array",
+            "description" : "A chunk of items.",
+            "items" : {
+              "$ref" : "#/components/schemas/SafeBoxRule"
+            }
+          },
+          "last" : {
+            "type" : "boolean",
+            "description" : "Indicates whether current page is the last page."
+          },
+          "page" : {
+            "type" : "integer",
+            "description" : "Page number, starts from 1. If not set or equal to 0, it means no pagination.",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "description" : "Size of each page. If not set or equal to 0, it means no pagination.",
+            "format" : "int32"
+          },
+          "total" : {
+            "type" : "integer",
+            "description" : "Total elements.",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "description" : "Indicates total pages.",
+            "format" : "int64"
+          }
+        }
+      },
+      "SafeBoxRuleMatchPreview" : {
+        "type" : "object",
+        "properties" : {
+          "input" : {
+            "type" : "string",
+            "description" : "原始输入"
+          },
+          "matched" : {
+            "type" : "boolean",
+            "description" : "是否命中启用规则"
+          },
+          "matches" : {
+            "type" : "array",
+            "description" : "按 priority 和 specificity 排序后的命中规则",
+            "items" : {
+              "$ref" : "#/components/schemas/Match"
+            }
+          },
+          "normalizedPath" : {
+            "type" : "string",
+            "description" : "参与匹配的规范化路径"
+          }
+        },
+        "description" : "附件路径规则命中预览"
+      },
+      "SafeBoxRuleRequest" : {
+        "required" : [ "displayName" ],
+        "type" : "object",
+        "properties" : {
+          "description" : {
+            "type" : "string",
+            "description" : "规则说明"
+          },
+          "displayName" : {
+            "type" : "string",
+            "description" : "规则名称"
+          },
+          "enabled" : {
+            "type" : "boolean",
+            "description" : "是否启用"
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "规则资源名。更新时必填，创建时可为空。"
+          },
+          "password" : {
+            "type" : "string",
+            "description" : "明文密码。创建时必填；更新时为空则保留原密码。"
+          },
+          "pathPatterns" : {
+            "type" : "array",
+            "description" : "附件保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符",
+            "items" : {
+              "type" : "string",
+              "description" : "附件保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符"
+            }
+          },
+          "priority" : {
+            "type" : "integer",
+            "description" : "优先级",
+            "format" : "int32"
+          },
+          "ttlSeconds" : {
+            "type" : "integer",
+            "description" : "解锁有效期，单位秒",
+            "format" : "int64"
+          }
+        }
+      },
+      "SafeBoxRuleSpec" : {
+        "required" : [ "displayName" ],
+        "type" : "object",
+        "properties" : {
+          "createTime" : {
+            "type" : "string",
+            "description" : "创建时间"
+          },
+          "description" : {
+            "maxLength" : 500,
+            "type" : "string",
+            "description" : "规则说明"
+          },
+          "displayName" : {
+            "maxLength" : 80,
+            "type" : "string",
+            "description" : "规则名称"
+          },
+          "enabled" : {
+            "type" : "boolean",
+            "description" : "是否启用"
+          },
+          "passwordHash" : {
+            "type" : "string",
+            "description" : "密码哈希，格式为 sha256$salt$hash"
+          },
+          "pathPatterns" : {
+            "type" : "array",
+            "description" : "附件保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符",
+            "items" : {
+              "type" : "string",
+              "description" : "附件保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符"
+            }
+          },
+          "priority" : {
+            "type" : "integer",
+            "description" : "优先级，数字越大越先匹配",
+            "format" : "int32"
+          },
+          "ttlSeconds" : {
+            "type" : "integer",
+            "description" : "解锁有效期，单位秒",
+            "format" : "int64"
+          },
+          "updateTime" : {
+            "type" : "string",
+            "description" : "更新时间"
+          }
+        }
+      },
+      "TestOperation" : {
+        "required" : [ "op", "path", "value" ],
+        "type" : "object",
+        "properties" : {
+          "op" : {
+            "type" : "string",
+            "enum" : [ "test" ]
+          },
+          "path" : {
+            "pattern" : "^(/[^/~]*(~[01][^/~]*)*)*$",
+            "type" : "string",
+            "description" : "A JSON Pointer path pointing to the location to move/copy from.",
+            "example" : "/a/b/c"
+          },
+          "value" : {
+            "description" : "Value can be any JSON value"
+          }
+        }
+      }
+    },
+    "securitySchemes" : {
+      "basicAuth" : {
+        "scheme" : "basic",
+        "type" : "http"
+      },
+      "bearerAuth" : {
+        "bearerFormat" : "JWT",
+        "scheme" : "bearer",
+        "type" : "http"
+      }
+    }
+  }
+}

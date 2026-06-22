@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="https://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${displayName} + ' - 保险箱验证'">保险箱验证</title>
+  <style>
+    :root {
+      --safebox-bg: #f6f7f9;
+      --safebox-card-bg: #fff;
+      --safebox-text: #15181d;
+      --safebox-muted: #596171;
+      --safebox-border: #e5e7eb;
+      --safebox-primary: #15181d;
+      --safebox-primary-text: #fff;
+      --safebox-danger-bg: #fff1f2;
+      --safebox-danger-text: #be123c;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: var(--safebox-bg);
+      color: var(--safebox-text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .safebox-unlock {
+      width: min(420px, calc(100vw - 32px));
+      padding: 28px;
+      box-sizing: border-box;
+      background: var(--safebox-card-bg);
+      border: 1px solid var(--safebox-border);
+      border-radius: 8px;
+      box-shadow: 0 18px 45px rgba(15, 23, 42, .08);
+    }
+
+    .safebox-unlock__title {
+      margin: 0 0 8px;
+      font-size: 22px;
+      line-height: 1.25;
+    }
+
+    .safebox-unlock__description {
+      margin: 0 0 18px;
+      color: var(--safebox-muted);
+      line-height: 1.7;
+    }
+
+    .safebox-unlock__label {
+      display: block;
+      margin: 0 0 8px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .safebox-unlock__input {
+      box-sizing: border-box;
+      width: 100%;
+      height: 42px;
+      border: 1px solid #d8dde6;
+      border-radius: 6px;
+      padding: 0 12px;
+      font-size: 16px;
+    }
+
+    .safebox-unlock__button {
+      width: 100%;
+      height: 42px;
+      margin-top: 14px;
+      border: 0;
+      border-radius: 6px;
+      background: var(--safebox-primary);
+      color: var(--safebox-primary-text);
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .safebox-unlock__error {
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: var(--safebox-danger-bg);
+      color: var(--safebox-danger-text);
+    }
+  </style>
+</head>
+<body class="safebox-unlock-page">
+  <main class="safebox-unlock">
+    <h1 class="safebox-unlock__title" th:text="${displayName}">受保护附件</h1>
+    <p class="safebox-unlock__description" th:text="${description}">
+      该附件已开启访问保护，请输入密码后继续访问。
+    </p>
+    <p class="safebox-unlock__error" th:if="${error}" th:text="${error}">密码不正确。</p>
+    <form method="post" th:action="${unlockAction}">
+      <input type="hidden" name="path" th:value="${path}">
+      <label class="safebox-unlock__label" for="password">访问密码</label>
+      <input class="safebox-unlock__input" id="password" name="password" type="password" autocomplete="current-password" autofocus required>
+      <button class="safebox-unlock__button" type="submit">解锁附件</button>
+    </form>
+  </main>
+</body>
+</html>
