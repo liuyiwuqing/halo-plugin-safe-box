@@ -169,10 +169,11 @@ export const ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiAxiosParamCreator = functi
          * @param {Array<string>} [sort] Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.
          * @param {string} [keyword] 规则关键词
          * @param {boolean} [enabled] 是否启用
+         * @param {string} [targetType] 保护对象类型
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        safeboxRuleList: async (page?: number, size?: number, labelSelector?: Array<string>, fieldSelector?: Array<string>, sort?: Array<string>, keyword?: string, enabled?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        safeboxRuleList: async (page?: number, size?: number, labelSelector?: Array<string>, fieldSelector?: Array<string>, sort?: Array<string>, keyword?: string, enabled?: boolean, targetType?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/apis/console.safebox.muyin.site/v1alpha1/rules/list`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -221,6 +222,9 @@ export const ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiAxiosParamCreator = functi
                 localVarQueryParameter['enabled'] = enabled;
             }
 
+            if (targetType !== undefined) {
+                localVarQueryParameter['targetType'] = targetType;
+            }
 
     
             setSearchParams(localVarUrlObj, localVarQueryParameter);
@@ -233,12 +237,13 @@ export const ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiAxiosParamCreator = functi
             };
         },
         /**
-         * 预览附件路径命中的保险箱规则
-         * @param {string} path 附件 URL 或路径
+         * 预览资源路径命中的保险箱规则
+         * @param {string} path 资源 URL 或路径
+         * @param {string} [targetType] 保护对象类型
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        safeboxRuleMatchPreview: async (path: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        safeboxRuleMatchPreview: async (path: string, targetType?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'path' is not null or undefined
             assertParamExists('safeboxRuleMatchPreview', 'path', path)
             const localVarPath = `/apis/console.safebox.muyin.site/v1alpha1/rules/match-preview`;
@@ -265,6 +270,9 @@ export const ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiAxiosParamCreator = functi
                 localVarQueryParameter['path'] = path;
             }
 
+            if (targetType !== undefined) {
+                localVarQueryParameter['targetType'] = targetType;
+            }
 
     
             setSearchParams(localVarUrlObj, localVarQueryParameter);
@@ -374,23 +382,25 @@ export const ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiFp = function(configuratio
          * @param {Array<string>} [sort] Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.
          * @param {string} [keyword] 规则关键词
          * @param {boolean} [enabled] 是否启用
+         * @param {string} [targetType] 保护对象类型
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async safeboxRuleList(page?: number, size?: number, labelSelector?: Array<string>, fieldSelector?: Array<string>, sort?: Array<string>, keyword?: string, enabled?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<SafeBoxRuleList>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.safeboxRuleList(page, size, labelSelector, fieldSelector, sort, keyword, enabled, options);
+        async safeboxRuleList(page?: number, size?: number, labelSelector?: Array<string>, fieldSelector?: Array<string>, sort?: Array<string>, keyword?: string, enabled?: boolean, targetType?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<SafeBoxRuleList>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.safeboxRuleList(page, size, labelSelector, fieldSelector, sort, keyword, enabled, targetType, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApi.safeboxRuleList']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
-         * 预览附件路径命中的保险箱规则
-         * @param {string} path 附件 URL 或路径
+         * 预览资源路径命中的保险箱规则
+         * @param {string} path 资源 URL 或路径
+         * @param {string} [targetType] 保护对象类型
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async safeboxRuleMatchPreview(path: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<SafeBoxRuleMatchPreview>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.safeboxRuleMatchPreview(path, options);
+        async safeboxRuleMatchPreview(path: string, targetType?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<SafeBoxRuleMatchPreview>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.safeboxRuleMatchPreview(path, targetType, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApi.safeboxRuleMatchPreview']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -451,16 +461,16 @@ export const ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiFactory = function (config
          * @throws {RequiredError}
          */
         safeboxRuleList(requestParameters: ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiSafeboxRuleListRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<SafeBoxRuleList> {
-            return localVarFp.safeboxRuleList(requestParameters.page, requestParameters.size, requestParameters.labelSelector, requestParameters.fieldSelector, requestParameters.sort, requestParameters.keyword, requestParameters.enabled, options).then((request) => request(axios, basePath));
+            return localVarFp.safeboxRuleList(requestParameters.page, requestParameters.size, requestParameters.labelSelector, requestParameters.fieldSelector, requestParameters.sort, requestParameters.keyword, requestParameters.enabled, requestParameters.targetType, options).then((request) => request(axios, basePath));
         },
         /**
-         * 预览附件路径命中的保险箱规则
+         * 预览资源路径命中的保险箱规则
          * @param {ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiSafeboxRuleMatchPreviewRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
         safeboxRuleMatchPreview(requestParameters: ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiSafeboxRuleMatchPreviewRequest, options?: RawAxiosRequestConfig): AxiosPromise<SafeBoxRuleMatchPreview> {
-            return localVarFp.safeboxRuleMatchPreview(requestParameters.path, options).then((request) => request(axios, basePath));
+            return localVarFp.safeboxRuleMatchPreview(requestParameters.path, requestParameters.targetType, options).then((request) => request(axios, basePath));
         },
         /**
          * 更新保险箱规则
@@ -570,6 +580,13 @@ export interface ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiSafeboxRuleListRequest
      * @memberof ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiSafeboxRuleList
      */
     readonly enabled?: boolean
+
+    /**
+     * 保护对象类型
+     * @type {string}
+     * @memberof ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiSafeboxRuleList
+     */
+    readonly targetType?: string
 }
 
 /**
@@ -579,11 +596,18 @@ export interface ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiSafeboxRuleListRequest
  */
 export interface ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiSafeboxRuleMatchPreviewRequest {
     /**
-     * 附件 URL 或路径
+     * 资源 URL 或路径
      * @type {string}
      * @memberof ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiSafeboxRuleMatchPreview
      */
     readonly path: string
+
+    /**
+     * 保护对象类型
+     * @type {string}
+     * @memberof ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiSafeboxRuleMatchPreview
+     */
+    readonly targetType?: string
 }
 
 /**
@@ -648,18 +672,18 @@ export class ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApi extends BaseAPI {
      * @memberof ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApi
      */
     public safeboxRuleList(requestParameters: ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiSafeboxRuleListRequest = {}, options?: RawAxiosRequestConfig) {
-        return ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiFp(this.configuration).safeboxRuleList(requestParameters.page, requestParameters.size, requestParameters.labelSelector, requestParameters.fieldSelector, requestParameters.sort, requestParameters.keyword, requestParameters.enabled, options).then((request) => request(this.axios, this.basePath));
+        return ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiFp(this.configuration).safeboxRuleList(requestParameters.page, requestParameters.size, requestParameters.labelSelector, requestParameters.fieldSelector, requestParameters.sort, requestParameters.keyword, requestParameters.enabled, requestParameters.targetType, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
-     * 预览附件路径命中的保险箱规则
+     * 预览资源路径命中的保险箱规则
      * @param {ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiSafeboxRuleMatchPreviewRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApi
      */
     public safeboxRuleMatchPreview(requestParameters: ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiSafeboxRuleMatchPreviewRequest, options?: RawAxiosRequestConfig) {
-        return ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiFp(this.configuration).safeboxRuleMatchPreview(requestParameters.path, options).then((request) => request(this.axios, this.basePath));
+        return ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiFp(this.configuration).safeboxRuleMatchPreview(requestParameters.path, requestParameters.targetType, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -673,4 +697,3 @@ export class ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApi extends BaseAPI {
         return ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApiFp(this.configuration).safeboxRuleUpdate(requestParameters.safeBoxRuleRequest, options).then((request) => request(this.axios, this.basePath));
     }
 }
-

@@ -113,6 +113,7 @@ function buildPasswordAccessRuleRequest(
     displayName: form.displayName.trim() || `${getAttachmentDisplayName(attachment)} 保险箱规则`,
     description: form.description.trim(),
     enabled: form.enabled,
+    targetType: 'ATTACHMENT',
     pathPatterns,
     password,
     priority: Number(form.priority) || 0,

@@ -45,13 +45,19 @@ export interface SafeBoxRuleSpec {
      */
     'enabled'?: boolean;
     /**
+     * 排除路径，命中后不要求保险箱校验
+     * @type {Array<string>}
+     * @memberof SafeBoxRuleSpec
+     */
+    'excludePathPatterns'?: Array<string>;
+    /**
      * 密码哈希，格式为 sha256$salt$hash
      * @type {string}
      * @memberof SafeBoxRuleSpec
      */
     'passwordHash'?: string;
     /**
-     * 附件保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符
+     * 保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符
      * @type {Array<string>}
      * @memberof SafeBoxRuleSpec
      */
@@ -62,6 +68,12 @@ export interface SafeBoxRuleSpec {
      * @memberof SafeBoxRuleSpec
      */
     'priority'?: number;
+    /**
+     * 保护对象类型，缺省时按 ATTACHMENT 兼容旧规则
+     * @type {string}
+     * @memberof SafeBoxRuleSpec
+     */
+    'targetType'?: string;
     /**
      * 解锁有效期，单位秒
      * @type {number}
@@ -75,4 +87,3 @@ export interface SafeBoxRuleSpec {
      */
     'updateTime'?: string;
 }
-

@@ -16,6 +16,7 @@ import reactor.core.publisher.Mono;
 import run.halo.app.extension.ListResult;
 import site.muyin.safebox.model.SafeBoxRuleMatchPreview;
 import site.muyin.safebox.model.SafeBoxRuleRequest;
+import site.muyin.safebox.model.SafeBoxRuleTargetType;
 import site.muyin.safebox.query.SafeBoxRuleQuery;
 import site.muyin.safebox.scheme.SafeBoxRule;
 import site.muyin.safebox.service.SafeBoxRuleService;
@@ -47,10 +48,12 @@ public class SafeBoxRuleRoutes {
                     SafeBoxRuleQuery.buildParameters(builder);
                 })
             .GET("/match-preview", this::matchPreview,
-                builder -> builder.operationId("safebox-rule-match-preview").description("预览附件路径命中的保险箱规则")
+                builder -> builder.operationId("safebox-rule-match-preview").description("预览资源路径命中的保险箱规则")
                     .tag(CONSOLE_TAG)
-                    .parameter(parameterBuilder().name("path").in(ParameterIn.QUERY).description("附件 URL 或路径")
+                    .parameter(parameterBuilder().name("path").in(ParameterIn.QUERY).description("资源 URL 或路径")
                         .required(true).implementation(String.class))
+                    .parameter(parameterBuilder().name("targetType").in(ParameterIn.QUERY).description("保护对象类型")
+                        .required(false).implementation(String.class))
                     .response(responseBuilder().implementation(SafeBoxRuleMatchPreview.class)))
             .GET("/{name}", this::detail,
                 builder -> builder.operationId("safebox-rule-detail").description("获取保险箱规则详情").tag(CONSOLE_TAG)
@@ -86,10 +89,21 @@ public class SafeBoxRuleRoutes {
     private Mono<ServerResponse> matchPreview(ServerRequest request) {
         var path = request.queryParam("path").orElse("");
         if (!StringUtils.hasText(path)) {
-            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "附件路径不能为空"));
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "资源路径不能为空"));
         }
-        return safeBoxRuleService.previewMatch(path)
+        return safeBoxRuleService.previewMatch(path, parseTargetType(request.queryParam("targetType").orElse(null)))
             .flatMap(preview -> ServerResponse.ok().bodyValue(preview));
+    }
+
+    private static SafeBoxRuleTargetType parseTargetType(String value) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        try {
+            return SafeBoxRuleTargetType.valueOf(value.trim());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "保护对象类型不支持");
+        }
     }
 
     private Mono<ServerResponse> detail(ServerRequest request) {

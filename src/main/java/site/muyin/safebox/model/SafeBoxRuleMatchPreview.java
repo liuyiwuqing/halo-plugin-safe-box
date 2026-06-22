@@ -6,14 +6,14 @@ import lombok.Data;
 import lombok.experimental.Accessors;
 
 /**
- * 附件路径规则命中预览。
+ * 资源路径规则命中预览。
  *
  * @author Lywq
  * @since 1.0.0
  */
 @Data
 @Accessors(chain = true)
-@Schema(description = "附件路径规则命中预览")
+@Schema(description = "资源路径规则命中预览")
 public class SafeBoxRuleMatchPreview {
 
     @Schema(description = "原始输入")
@@ -30,7 +30,7 @@ public class SafeBoxRuleMatchPreview {
 
     @Data
     @Accessors(chain = true)
-    @Schema(description = "附件路径规则命中项")
+    @Schema(description = "资源路径规则命中项")
     public static class Match {
 
         @Schema(description = "命中排序，从 1 开始")
@@ -47,6 +47,9 @@ public class SafeBoxRuleMatchPreview {
 
         @Schema(description = "规则说明")
         private String description;
+
+        @Schema(description = "保护对象类型")
+        private SafeBoxRuleTargetType targetType;
 
         @Schema(description = "命中的路径模式")
         private String matchedPattern;

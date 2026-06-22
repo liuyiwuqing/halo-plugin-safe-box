@@ -16,29 +16,29 @@ import site.muyin.safebox.model.SafeBoxSetting;
 import site.muyin.safebox.scheme.SafeBoxRule;
 import site.muyin.safebox.service.SafeBoxRuleService;
 import site.muyin.safebox.util.PathPatternMatcher;
+import site.muyin.safebox.util.SafeBoxProtectedPaths;
 import site.muyin.safebox.util.SafeBoxTokenService;
 import site.muyin.safebox.util.SafeBoxUrls;
 
 /**
- * 附件访问保护过滤器。
+ * 资源访问保护过滤器。
  *
  * @author Lywq
  * @since 1.0.0
  */
 @Component
 @RequiredArgsConstructor
-public class AttachmentProtectionWebFilter implements AdditionalWebFilter {
-
-    private static final String ATTACHMENT_PATH_PREFIX = "/upload";
+public class SafeBoxProtectionWebFilter implements AdditionalWebFilter {
 
     private final ReactiveSettingFetcher settingFetcher;
     private final SafeBoxRuleService safeBoxRuleService;
     private final SafeBoxTokenService tokenService;
+    private final PathPatternMatcher pathPatternMatcher;
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         var path = exchange.getRequest().getURI().getRawPath();
-        if (!isAttachmentPath(path)) {
+        if (SafeBoxProtectedPaths.isBuiltInExcludedPath(pathPatternMatcher, path)) {
             return chain.filter(exchange);
         }
         return settingFetcher.fetch(SafeBoxSetting.GROUP, SafeBoxSetting.class)
@@ -52,15 +52,6 @@ public class AttachmentProtectionWebFilter implements AdditionalWebFilter {
                     .switchIfEmpty(Mono.defer(() -> chain.filter(exchange).thenReturn(Boolean.FALSE)))
                     .then();
             });
-    }
-
-    static boolean isAttachmentPath(String path) {
-        if (path == null || path.isBlank()) {
-            return false;
-        }
-        var normalizedPath = PathPatternMatcher.normalizePath(path);
-        return ATTACHMENT_PATH_PREFIX.equals(normalizedPath)
-            || normalizedPath.startsWith(ATTACHMENT_PATH_PREFIX + "/");
     }
 
     private Mono<Void> filterMatchedRule(ServerWebExchange exchange, WebFilterChain chain, SafeBoxRule rule,

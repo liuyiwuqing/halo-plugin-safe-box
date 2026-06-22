@@ -50,6 +50,12 @@ public class SafeBoxRuleQuery extends SortableRequest {
         return clean(queryParams.getFirst("enabled"));
     }
 
+    @Nullable
+    @Schema(description = "保护对象类型")
+    public String getTargetType() {
+        return clean(queryParams.getFirst("targetType"));
+    }
+
     public ListOptions toListOptions() {
         var base = labelAndFieldSelectorToListOptions(getLabelSelector(), getFieldSelector());
         var builder = ListOptions.builder(base);
@@ -58,6 +64,9 @@ public class SafeBoxRuleQuery extends SortableRequest {
         }
         if (StringUtils.hasText(getEnabled())) {
             builder.andQuery(equal("spec.enabled", Boolean.parseBoolean(getEnabled())));
+        }
+        if (StringUtils.hasText(getTargetType())) {
+            builder.andQuery(equal("spec.targetType", getTargetType()));
         }
         return builder.build();
     }
@@ -83,7 +92,9 @@ public class SafeBoxRuleQuery extends SortableRequest {
             .parameter(parameterBuilder().in(ParameterIn.QUERY).name("keyword")
                 .description("规则关键词").implementation(String.class).required(false))
             .parameter(parameterBuilder().in(ParameterIn.QUERY).name("enabled")
-                .description("是否启用").implementation(Boolean.class).required(false));
+                .description("是否启用").implementation(Boolean.class).required(false))
+            .parameter(parameterBuilder().in(ParameterIn.QUERY).name("targetType")
+                .description("保护对象类型").implementation(String.class).required(false));
     }
 
     private static String clean(String value) {

@@ -27,11 +27,13 @@ import run.halo.app.extension.Unstructured;
 import site.muyin.safebox.constant.SafeBoxConstants;
 import site.muyin.safebox.model.SafeBoxRuleMatchPreview;
 import site.muyin.safebox.model.SafeBoxRuleRequest;
+import site.muyin.safebox.model.SafeBoxRuleTargetType;
 import site.muyin.safebox.query.SafeBoxRuleQuery;
 import site.muyin.safebox.scheme.SafeBoxRule;
 import site.muyin.safebox.service.SafeBoxRuleService;
 import site.muyin.safebox.util.PasswordHash;
 import site.muyin.safebox.util.PathPatternMatcher;
+import site.muyin.safebox.util.SafeBoxProtectedPaths;
 
 import static run.halo.app.extension.index.query.Queries.equal;
 
@@ -55,7 +57,7 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
     @Override
     public Mono<SafeBoxRule> create(SafeBoxRuleRequest request) {
         return Mono.fromCallable(() -> buildCreateRule(request))
-            .flatMap(rule -> rejectDuplicatedAttachmentPath(rule).thenReturn(rule))
+            .flatMap(rule -> rejectDuplicatedExactPath(rule).thenReturn(rule))
             .flatMap(this::createWithReactive);
     }
 
@@ -99,14 +101,24 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
 
     @Override
     public Mono<SafeBoxRule> findMatchedRule(String path) {
+        return findMatchedRule(path, null);
+    }
+
+    @Override
+    public Mono<SafeBoxRule> findMatchedRule(String path, SafeBoxRuleTargetType targetType) {
         return listEnabledRules()
-            .flatMap(rules -> Mono.justOrEmpty(selectBestMatchedRule(rules, path)));
+            .flatMap(rules -> Mono.justOrEmpty(selectBestMatchedRule(rules, path, targetType)));
     }
 
     @Override
     public Mono<SafeBoxRuleMatchPreview> previewMatch(String path) {
+        return previewMatch(path, null);
+    }
+
+    @Override
+    public Mono<SafeBoxRuleMatchPreview> previewMatch(String path, SafeBoxRuleTargetType targetType) {
         return listEnabledRules()
-            .map(rules -> buildMatchPreview(rules, path));
+            .map(rules -> buildMatchPreview(rules, path, targetType));
     }
 
     @Override
@@ -117,25 +129,40 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
     }
 
     public Optional<SafeBoxRule> selectBestMatchedRule(Collection<SafeBoxRule> rules, String path) {
-        return selectMatchedRules(rules, path).stream()
+        return selectBestMatchedRule(rules, path, null);
+    }
+
+    public Optional<SafeBoxRule> selectBestMatchedRule(Collection<SafeBoxRule> rules, String path,
+        SafeBoxRuleTargetType targetType) {
+        return selectMatchedRules(rules, path, targetType).stream()
             .findFirst()
             .map(MatchedRule::rule);
     }
 
     public List<MatchedRule> selectMatchedRules(Collection<SafeBoxRule> rules, String path) {
+        return selectMatchedRules(rules, path, null);
+    }
+
+    public List<MatchedRule> selectMatchedRules(Collection<SafeBoxRule> rules, String path,
+        SafeBoxRuleTargetType targetType) {
         if (rules == null || rules.isEmpty() || !StringUtils.hasText(path)) {
             return List.of();
         }
         return rules.stream()
-            .map(rule -> toMatchedRule(rule, path))
+            .map(rule -> toMatchedRule(rule, path, targetType))
             .flatMap(Optional::stream)
             .sorted((left, right) -> compareMatch(right, left))
             .toList();
     }
 
     public SafeBoxRuleMatchPreview buildMatchPreview(Collection<SafeBoxRule> rules, String input) {
+        return buildMatchPreview(rules, input, null);
+    }
+
+    public SafeBoxRuleMatchPreview buildMatchPreview(Collection<SafeBoxRule> rules, String input,
+        SafeBoxRuleTargetType targetType) {
         var normalizedPath = StringUtils.hasText(input) ? PathPatternMatcher.normalizePath(input) : "";
-        var matches = selectMatchedRules(rules, normalizedPath);
+        var matches = selectMatchedRules(rules, normalizedPath, targetType);
         var previewMatches = java.util.stream.IntStream.range(0, matches.size())
             .mapToObj(index -> toPreviewMatch(matches.get(index), index + 1))
             .toList();
@@ -180,7 +207,10 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
         var spec = oldSpec == null ? new SafeBoxRule.Spec() : oldSpec;
         updateText(request.getDisplayName(), spec::setDisplayName);
         updateNullable(request.getDescription(), spec::setDescription, oldSpec == null);
+        updateNullable(request.getTargetType(), spec::setTargetType, oldSpec == null);
         updateNullable(normalizePathPatterns(request.getPathPatterns()), spec::setPathPatterns, oldSpec == null);
+        updateNullable(normalizePathPatterns(request.getExcludePathPatterns()), spec::setExcludePathPatterns,
+            oldSpec == null);
         updateNullable(request.getEnabled(), spec::setEnabled, oldSpec == null);
         updateNullable(request.getPriority(), spec::setPriority, oldSpec == null);
         updateNullable(request.getTtlSeconds(), spec::setTtlSeconds, oldSpec == null);
@@ -195,14 +225,24 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
         if (spec.getEnabled() == null) {
             spec.setEnabled(true);
         }
+        if (spec.getTargetType() == null) {
+            spec.setTargetType(SafeBoxRuleTargetType.ATTACHMENT);
+        }
         if (spec.getPriority() == null) {
             spec.setPriority(0);
         }
         if (spec.getTtlSeconds() == null || spec.getTtlSeconds() < 60) {
             spec.setTtlSeconds(SafeBoxConstants.DEFAULT_TTL_SECONDS);
         }
+        if ((spec.getPathPatterns() == null || spec.getPathPatterns().isEmpty())
+            && SafeBoxRuleTargetType.SITE.equals(spec.getTargetType())) {
+            spec.setPathPatterns(List.of("/**"));
+        }
         if (spec.getPathPatterns() == null) {
             spec.setPathPatterns(List.of());
+        }
+        if (spec.getExcludePathPatterns() == null) {
+            spec.setExcludePathPatterns(List.of());
         }
     }
 
@@ -213,7 +253,10 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
         if (!StringUtils.hasText(request.getDisplayName())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "规则名称不能为空");
         }
-        if (request.getPathPatterns() == null || request.getPathPatterns().stream().noneMatch(StringUtils::hasText)) {
+        var targetType = SafeBoxRuleTargetType.orDefault(request.getTargetType());
+        var missingPathPatterns = request.getPathPatterns() == null
+            || request.getPathPatterns().stream().noneMatch(StringUtils::hasText);
+        if (!SafeBoxRuleTargetType.SITE.equals(targetType) && missingPathPatterns) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "至少需要配置一个路径模式");
         }
         if (!StringUtils.hasText(request.getPassword())) {
@@ -221,11 +264,21 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
         }
     }
 
-    private Optional<MatchedRule> toMatchedRule(SafeBoxRule rule, String path) {
+    private Optional<MatchedRule> toMatchedRule(SafeBoxRule rule, String path,
+        SafeBoxRuleTargetType targetTypeFilter) {
         if (rule == null || rule.getSpec() == null || Boolean.FALSE.equals(rule.getSpec().getEnabled())) {
             return Optional.empty();
         }
-        return pathPatternMatcher.findBestMatch(rule.getSpec().getPathPatterns(), path)
+        var targetType = targetType(rule);
+        if (targetTypeFilter != null && !targetTypeFilter.equals(targetType)) {
+            return Optional.empty();
+        }
+        if (!SafeBoxProtectedPaths.isProtectedPathForTarget(pathPatternMatcher, targetType, path)
+            || SafeBoxProtectedPaths.isExcludedByRule(pathPatternMatcher, rule.getSpec().getExcludePathPatterns(),
+                path)) {
+            return Optional.empty();
+        }
+        return pathPatternMatcher.findBestMatch(effectivePathPatterns(rule), path)
             .map(pathMatch -> new MatchedRule(rule, pathMatch));
     }
 
@@ -244,6 +297,25 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
         return rule.getSpec().getPriority();
     }
 
+    public static SafeBoxRuleTargetType targetType(SafeBoxRule rule) {
+        if (rule == null || rule.getSpec() == null) {
+            return SafeBoxRuleTargetType.ATTACHMENT;
+        }
+        return SafeBoxRuleTargetType.orDefault(rule.getSpec().getTargetType());
+    }
+
+    public static List<String> effectivePathPatterns(SafeBoxRule rule) {
+        if (rule == null || rule.getSpec() == null) {
+            return List.of();
+        }
+        var pathPatterns = rule.getSpec().getPathPatterns();
+        if ((pathPatterns == null || pathPatterns.isEmpty())
+            && SafeBoxRuleTargetType.SITE.equals(targetType(rule))) {
+            return List.of("/**");
+        }
+        return pathPatterns == null ? List.of() : pathPatterns;
+    }
+
     private static SafeBoxRuleMatchPreview.Match toPreviewMatch(MatchedRule matchedRule, int rank) {
         var rule = matchedRule.rule();
         var spec = rule.getSpec();
@@ -254,6 +326,7 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
             .setRuleName(ruleName)
             .setDisplayName(spec == null ? null : spec.getDisplayName())
             .setDescription(spec == null ? null : spec.getDescription())
+            .setTargetType(targetType(rule))
             .setMatchedPattern(matchedRule.pathMatch().pattern())
             .setSourcePath(sourcePathFromPattern(matchedRule.pathMatch().pattern()))
             .setPriority(priority(rule))
@@ -268,34 +341,36 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
         return StringUtils.hasText(sourcePath) ? sourcePath : "/";
     }
 
-    private Mono<Void> rejectDuplicatedAttachmentPath(SafeBoxRule rule) {
-        var attachmentPaths = attachmentPaths(rule);
-        if (attachmentPaths.isEmpty()) {
+    private Mono<Void> rejectDuplicatedExactPath(SafeBoxRule rule) {
+        var exactPaths = exactProtectedPaths(rule);
+        if (exactPaths.isEmpty()) {
             return Mono.empty();
         }
         return listEnabledRules()
             .flatMap(existingRules -> {
-                for (var path : attachmentPaths) {
-                    var exactRule = findExactAttachmentPathRule(existingRules, path);
+                for (var path : exactPaths) {
+                    var exactRule = findExactPathRule(existingRules, targetType(rule), path);
                     if (exactRule.isPresent()) {
-                        return Mono.error(duplicatedAttachmentPath(path, exactRule.get()));
+                        return Mono.error(duplicatedPath(path, exactRule.get()));
                     }
                 }
                 return Mono.empty();
             });
     }
 
-    private static Optional<SafeBoxRule> findExactAttachmentPathRule(Collection<SafeBoxRule> rules, String path) {
+    private static Optional<SafeBoxRule> findExactPathRule(Collection<SafeBoxRule> rules,
+        SafeBoxRuleTargetType targetType, String path) {
         return rules.stream()
-            .filter(rule -> attachmentPaths(rule).contains(path))
+            .filter(rule -> targetType(rule).equals(targetType))
+            .filter(rule -> exactProtectedPaths(rule).contains(path))
             .findFirst();
     }
 
-    private static List<String> attachmentPaths(SafeBoxRule rule) {
+    private static List<String> exactProtectedPaths(SafeBoxRule rule) {
         if (rule == null || rule.getSpec() == null || rule.getSpec().getPathPatterns() == null) {
             return List.of();
         }
-        return rule.getSpec().getPathPatterns().stream()
+        return effectivePathPatterns(rule).stream()
             .filter(StringUtils::hasText)
             .map(PathPatternMatcher::normalizePattern)
             .filter(pattern -> !containsWildcard(pattern))
@@ -303,9 +378,9 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
             .toList();
     }
 
-    private static ResponseStatusException duplicatedAttachmentPath(String path, SafeBoxRule matchedRule) {
+    private static ResponseStatusException duplicatedPath(String path, SafeBoxRule matchedRule) {
         return new ResponseStatusException(HttpStatus.CONFLICT,
-            "附件路径「%s」已有启用规则「%s」命中，通常无需重复创建"
+            "保护路径「%s」已有启用规则「%s」命中，通常无需重复创建"
                 .formatted(path, ruleDisplayName(matchedRule)));
     }
 

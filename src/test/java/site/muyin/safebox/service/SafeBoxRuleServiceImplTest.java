@@ -12,6 +12,7 @@ import run.halo.app.extension.Metadata;
 import run.halo.app.extension.ReactiveExtensionClient;
 import run.halo.app.extension.Unstructured;
 import site.muyin.safebox.model.SafeBoxRuleRequest;
+import site.muyin.safebox.model.SafeBoxRuleTargetType;
 import site.muyin.safebox.scheme.SafeBoxRule;
 import site.muyin.safebox.service.impl.SafeBoxRuleServiceImpl;
 import site.muyin.safebox.util.PasswordHash;
@@ -33,9 +34,11 @@ class SafeBoxRuleServiceImplTest {
             .setPassword("secret"));
 
         assertThat(rule.getMetadata().getName()).isEqualTo("safebox-rule-attachment-vault");
+        assertThat(rule.getSpec().getTargetType()).isEqualTo(SafeBoxRuleTargetType.ATTACHMENT);
         assertThat(rule.getSpec().getEnabled()).isTrue();
         assertThat(rule.getSpec().getPriority()).isZero();
         assertThat(rule.getSpec().getTtlSeconds()).isEqualTo(3600);
+        assertThat(rule.getSpec().getExcludePathPatterns()).isEmpty();
         assertThat(rule.getSpec().getPasswordHash()).doesNotContain("secret");
         assertThat(PasswordHash.matches("secret", rule.getSpec().getPasswordHash())).isTrue();
     }
@@ -115,6 +118,34 @@ class SafeBoxRuleServiceImplTest {
     }
 
     @Test
+    void legacyRuleWithoutTargetTypeShouldOnlyProtectAttachmentPaths() {
+        var legacyRule = rule("legacy", 0, "/private-page");
+
+        assertThat(service.selectBestMatchedRule(List.of(legacyRule), "/private-page")).isEmpty();
+        assertThat(service.selectBestMatchedRule(List.of(legacyRule), "/upload/private/file.pdf")).isEmpty();
+    }
+
+    @Test
+    void routeTargetRuleShouldProtectNonUploadThemeRoute() {
+        var routeRule = rule("private-page", 0, "/private-page", SafeBoxRuleTargetType.ROUTE);
+
+        assertThat(service.selectBestMatchedRule(List.of(routeRule), "/private-page"))
+            .containsSame(routeRule);
+    }
+
+    @Test
+    void siteTargetRuleShouldProtectThemeRoutesAndRespectExclusions() {
+        var siteRule = rule("site", 0, "/**", SafeBoxRuleTargetType.SITE);
+        siteRule.getSpec().setExcludePathPatterns(List.of("/public/**"));
+
+        assertThat(service.selectBestMatchedRule(List.of(siteRule), "/")).containsSame(siteRule);
+        assertThat(service.selectBestMatchedRule(List.of(siteRule), "/archives")).containsSame(siteRule);
+        assertThat(service.selectBestMatchedRule(List.of(siteRule), "/public/about")).isEmpty();
+        assertThat(service.selectBestMatchedRule(List.of(siteRule),
+            "/apis/console.safebox.muyin.site/v1alpha1/rules/list")).isEmpty();
+    }
+
+    @Test
     void selectBestMatchedRuleShouldKeepPriorityBeforeSpecificity() {
         var parentRule = rule("parent", 10, "/upload/private");
         var childRule = rule("child", 0, "/upload/private/reports");
@@ -188,7 +219,32 @@ class SafeBoxRuleServiceImplTest {
             });
     }
 
+    @Test
+    void previewMatchedRulesShouldExposeTargetTypeAndSupportTargetTypeFilter() {
+        var client = Mockito.mock(ReactiveExtensionClient.class);
+        Mockito.when(client.listAll(eq(SafeBoxRule.class), any(), any(Sort.class)))
+            .thenReturn(Flux.fromIterable(List.of(
+                rule("attachment", 0, "/upload/**", SafeBoxRuleTargetType.ATTACHMENT),
+                rule("route", 0, "/private-page", SafeBoxRuleTargetType.ROUTE)
+            )));
+        var previewService = new SafeBoxRuleServiceImpl(client, new PathPatternMatcher());
+
+        var preview = previewService.previewMatch("/private-page", SafeBoxRuleTargetType.ROUTE).block();
+
+        assertThat(preview).isNotNull();
+        assertThat(preview.getMatches()).singleElement()
+            .satisfies(match -> {
+                assertThat(match.getRuleName()).isEqualTo("route");
+                assertThat(match.getTargetType()).isEqualTo(SafeBoxRuleTargetType.ROUTE);
+            });
+    }
+
     private static SafeBoxRule rule(String name, int priority, String pathPattern) {
+        return rule(name, priority, pathPattern, null);
+    }
+
+    private static SafeBoxRule rule(String name, int priority, String pathPattern,
+        SafeBoxRuleTargetType targetType) {
         var metadata = new Metadata();
         metadata.setName(name);
         var rule = new SafeBoxRule();
@@ -196,6 +252,7 @@ class SafeBoxRuleServiceImplTest {
         rule.setSpec(new SafeBoxRule.Spec()
             .setDisplayName(name)
             .setEnabled(true)
+            .setTargetType(targetType)
             .setPriority(priority)
             .setPathPatterns(List.of(pathPattern))
             .setPasswordHash(PasswordHash.create("secret")));

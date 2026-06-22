@@ -106,6 +106,13 @@
           "schema" : {
             "type" : "boolean"
           }
+        }, {
+          "description" : "保护对象类型",
+          "in" : "query",
+          "name" : "targetType",
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "default" : {
@@ -124,13 +131,20 @@
     },
     "/apis/console.safebox.muyin.site/v1alpha1/rules/match-preview" : {
       "get" : {
-        "description" : "预览附件路径命中的保险箱规则",
+        "description" : "预览资源路径命中的保险箱规则",
         "operationId" : "safebox-rule-match-preview",
         "parameters" : [ {
-          "description" : "附件 URL 或路径",
+          "description" : "资源 URL 或路径",
           "in" : "query",
           "name" : "path",
           "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "保护对象类型",
+          "in" : "query",
+          "name" : "targetType",
           "schema" : {
             "type" : "string"
           }
@@ -237,7 +251,7 @@
     },
     "/apis/public.safebox.muyin.site/v1alpha1/unlock" : {
       "post" : {
-        "description" : "解锁受保护附件",
+        "description" : "解锁受保护资源",
         "operationId" : "safebox-unlock",
         "responses" : { },
         "tags" : [ "public.safebox.muyin.site/v1alpha1/SafeBox" ]
@@ -349,9 +363,14 @@
             "type" : "integer",
             "description" : "路径匹配 specificity",
             "format" : "int32"
+          },
+          "targetType" : {
+            "type" : "string",
+            "description" : "保护对象类型",
+            "enum" : [ "ATTACHMENT", "ROUTE", "SITE" ]
           }
         },
-        "description" : "附件路径规则命中项"
+        "description" : "资源路径规则命中项"
       },
       "Metadata" : {
         "required" : [ "name" ],
@@ -556,7 +575,7 @@
             "description" : "参与匹配的规范化路径"
           }
         },
-        "description" : "附件路径规则命中预览"
+        "description" : "资源路径规则命中预览"
       },
       "SafeBoxRuleRequest" : {
         "required" : [ "displayName" ],
@@ -574,6 +593,14 @@
             "type" : "boolean",
             "description" : "是否启用"
           },
+          "excludePathPatterns" : {
+            "type" : "array",
+            "description" : "排除路径，命中后不要求保险箱校验",
+            "items" : {
+              "type" : "string",
+              "description" : "排除路径，命中后不要求保险箱校验"
+            }
+          },
           "name" : {
             "type" : "string",
             "description" : "规则资源名。更新时必填，创建时可为空。"
@@ -584,16 +611,21 @@
           },
           "pathPatterns" : {
             "type" : "array",
-            "description" : "附件保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符",
+            "description" : "保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符",
             "items" : {
               "type" : "string",
-              "description" : "附件保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符"
+              "description" : "保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符"
             }
           },
           "priority" : {
             "type" : "integer",
             "description" : "优先级",
             "format" : "int32"
+          },
+          "targetType" : {
+            "type" : "string",
+            "description" : "保护对象类型，缺省时按 ATTACHMENT 兼容旧规则",
+            "enum" : [ "ATTACHMENT", "ROUTE", "SITE" ]
           },
           "ttlSeconds" : {
             "type" : "integer",
@@ -624,22 +656,35 @@
             "type" : "boolean",
             "description" : "是否启用"
           },
+          "excludePathPatterns" : {
+            "type" : "array",
+            "description" : "排除路径，命中后不要求保险箱校验",
+            "items" : {
+              "type" : "string",
+              "description" : "排除路径，命中后不要求保险箱校验"
+            }
+          },
           "passwordHash" : {
             "type" : "string",
             "description" : "密码哈希，格式为 sha256$salt$hash"
           },
           "pathPatterns" : {
             "type" : "array",
-            "description" : "附件保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符",
+            "description" : "保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符",
             "items" : {
               "type" : "string",
-              "description" : "附件保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符"
+              "description" : "保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符"
             }
           },
           "priority" : {
             "type" : "integer",
             "description" : "优先级，数字越大越先匹配",
             "format" : "int32"
+          },
+          "targetType" : {
+            "type" : "string",
+            "description" : "保护对象类型，缺省时按 ATTACHMENT 兼容旧规则",
+            "enum" : [ "ATTACHMENT", "ROUTE", "SITE" ]
           },
           "ttlSeconds" : {
             "type" : "integer",

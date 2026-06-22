@@ -37,7 +37,7 @@ public class SafeBoxUnlockPageRoutes {
     public Mono<ServerResponse> render(ServerRequest request) {
         var path = request.queryParam("path").orElse("");
         if (!StringUtils.hasText(path)) {
-            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "缺少附件路径"));
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "缺少资源路径"));
         }
         return safeBoxRuleService.findMatchedRule(path)
             .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "没有匹配的保险箱规则")))
@@ -62,14 +62,14 @@ public class SafeBoxUnlockPageRoutes {
 
     private static String displayName(SafeBoxRule rule) {
         if (rule.getSpec() == null || !StringUtils.hasText(rule.getSpec().getDisplayName())) {
-            return "受保护附件";
+            return "受保护资源";
         }
         return rule.getSpec().getDisplayName();
     }
 
     private static String description(SafeBoxRule rule) {
         if (rule.getSpec() == null || !StringUtils.hasText(rule.getSpec().getDescription())) {
-            return "该附件已开启访问保护，请输入密码后继续访问。";
+            return "该资源已开启访问保护，请输入密码后继续访问。";
         }
         return rule.getSpec().getDescription();
     }
@@ -78,6 +78,6 @@ public class SafeBoxUnlockPageRoutes {
         if (INVALID_PASSWORD_ERROR.equals(error)) {
             return "密码不正确。";
         }
-        return "";
+        return null;
     }
 }

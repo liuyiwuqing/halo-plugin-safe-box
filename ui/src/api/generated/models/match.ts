@@ -15,7 +15,7 @@
 
 
 /**
- * 附件路径规则命中项
+ * 资源路径规则命中项
  * @export
  * @interface Match
  */
@@ -74,5 +74,10 @@ export interface Match {
      * @memberof Match
      */
     'specificity'?: number;
+    /**
+     * 保护对象类型
+     * @type {string}
+     * @memberof Match
+     */
+    'targetType'?: string;
 }
-

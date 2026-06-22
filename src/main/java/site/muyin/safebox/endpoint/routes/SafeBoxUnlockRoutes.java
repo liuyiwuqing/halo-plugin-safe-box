@@ -15,7 +15,7 @@ import site.muyin.safebox.util.SafeBoxTokenService;
 import site.muyin.safebox.util.SafeBoxUrls;
 
 /**
- * 附件解锁公开路由。
+ * 受保护资源解锁公开路由。
  *
  * @author Lywq
  * @since 1.0.0
@@ -33,7 +33,7 @@ public class SafeBoxUnlockRoutes {
                 var path = formData.getFirst("path");
                 var password = formData.getFirst("password");
                 if (!StringUtils.hasText(path)) {
-                    return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "缺少附件路径"));
+                    return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "缺少资源路径"));
                 }
                 return safeBoxRuleService.findMatchedRule(path)
                     .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "没有匹配的保险箱规则")))
@@ -52,7 +52,7 @@ public class SafeBoxUnlockRoutes {
                             .secure("https".equals(request.uri().getScheme()))
                             .build();
                         return ServerResponse.status(HttpStatus.SEE_OTHER)
-                            .location(SafeBoxUrls.attachmentLocation(path))
+                            .location(SafeBoxUrls.protectedLocation(path))
                             .cookie(cookie)
                             .build();
                     });

@@ -29,6 +29,7 @@ import {
   type SafeBoxRuleMatchPreviewItem,
   type SafeBoxRule,
   type SafeBoxRuleRequest,
+  type SafeBoxRuleTargetType,
 } from '@/api'
 import { updateSafeBoxRule } from '@/api'
 import {
@@ -37,22 +38,33 @@ import {
   buildRouteTreeRows,
   displayPatterns,
   normalizeRoutePattern,
+  ruleTargetType,
   routePathFromPattern,
+  targetTypeLabel,
   type RouteRuleMatch,
+  type RouteBreadcrumbItem,
   type RouteTreeRow,
 } from './route-tree'
 
 type EnabledFilter = '' | 'true' | 'false'
+type TargetTypeFilter = '' | SafeBoxRuleTargetType
 
 const RULE_LIST_SIZE = 500
 const ROUTE_RULE_PAGE_SIZE_OPTIONS = [5, 10, 20]
+const TARGET_TYPE_OPTIONS: Array<{ label: string; value: SafeBoxRuleTargetType }> = [
+  { label: '附件', value: 'ATTACHMENT' },
+  { label: '指定路由', value: 'ROUTE' },
+  { label: '全站私密', value: 'SITE' },
+]
 
 interface RuleFormState {
   name: string
   displayName: string
   description: string
   enabled: boolean
+  targetType: SafeBoxRuleTargetType
   pathPatternsText: string
+  excludePathPatternsText: string
   password: string
   priority: number
   ttlSeconds: number
@@ -93,6 +105,7 @@ let previewRequestId = 0
 const query = reactive({
   keyword: '',
   enabled: '' as EnabledFilter,
+  targetType: '' as TargetTypeFilter,
 })
 
 const form = reactive<RuleFormState>({
@@ -100,7 +113,9 @@ const form = reactive<RuleFormState>({
   displayName: '',
   description: '',
   enabled: true,
+  targetType: 'ATTACHMENT',
   pathPatternsText: '/upload/**',
+  excludePathPatternsText: '',
   password: '',
   priority: 0,
   ttlSeconds: 3600,
@@ -115,8 +130,10 @@ const disabledRulesCount = computed(() => rules.value.items.length - enabledRule
 const previewMatches = computed(() => preview.value?.matches || [])
 const previewFinalMatch = computed(() => previewMatches.value[0] || null)
 const hasPreviewInput = computed(() => !!previewPath.value.trim())
-const allRouteTreeRows = computed(() => buildRouteTreeRows(rules.value.items, new Set()))
-const routeTreeRows = computed(() => buildRouteTreeRows(rules.value.items, collapsedRouteKeys.value))
+const allRouteTreeRows = computed(() => buildRouteTreeRows(rules.value.items, new Set(), query.targetType))
+const routeTreeRows = computed(() =>
+  buildRouteTreeRows(rules.value.items, collapsedRouteKeys.value, query.targetType),
+)
 const protectedRoutesCount = computed(() => allRouteTreeRows.value.filter((row) => row.rules.length).length)
 const isRuleListTruncated = computed(() => rules.value.total > rules.value.items.length)
 const selectedRouteRow = computed(() => {
@@ -130,7 +147,11 @@ const selectedRouteRules = computed(() => selectedRouteRow.value?.rules || [])
 const selectedRouteRuleTotal = computed(() => selectedRouteRules.value.length)
 const selectedRouteRuleMatches = computed(() =>
   selectedRouteRow.value
-    ? buildRouteRuleMatches(rules.value.items, selectedRouteRow.value.path)
+    ? buildRouteRuleMatches(
+        rules.value.items,
+        selectedRouteRow.value.path,
+        selectedRouteRow.value.targetType || query.targetType,
+      )
     : [],
 )
 const selectedRouteInheritedRuleMatches = computed(() =>
@@ -151,7 +172,7 @@ const isAllRouteRulesSelected = computed(
     selectedRouteRuleNames.value.every((name) => selectedRuleNames.value.has(name)),
 )
 const selectedRouteChildCount = computed(() => selectedRouteRow.value?.childCount || 0)
-const selectedRouteBreadcrumbs = computed(() => buildRouteBreadcrumbs(selectedRouteRow.value?.path || '/'))
+const selectedRouteBreadcrumbs = computed(() => buildRouteBreadcrumbs(selectedRouteRow.value))
 const selectedRouteStatusText = computed(() =>
   selectedRouteRow.value ? routeRowStatusText(selectedRouteRow.value) : '-',
 )
@@ -169,7 +190,9 @@ function resetForm() {
     displayName: '',
     description: '',
     enabled: true,
+    targetType: 'ATTACHMENT',
     pathPatternsText: '/upload/**',
+    excludePathPatternsText: '',
     password: '',
     priority: 0,
     ttlSeconds: 3600,
@@ -179,9 +202,13 @@ function resetForm() {
 function openCreateRouteRule(row: RouteTreeRow | null = selectedRouteRow.value) {
   editingRule.value = null
   resetForm()
+  const targetType = row?.targetType || query.targetType || 'ATTACHMENT'
+  form.targetType = targetType
+  form.pathPatternsText = defaultPathPatternsText(targetType, row)
   if (row) {
-    form.displayName = `${row.path} 规则`
-    form.pathPatternsText = row.path === '/' ? '/**' : row.path
+    form.displayName = `${targetTypeLabel(targetType)} ${row.path} 规则`
+  } else {
+    form.displayName = `${targetTypeLabel(targetType)}规则`
   }
   modalVisible.value = true
 }
@@ -194,7 +221,9 @@ function openEditModal(rule: SafeBoxRule) {
     displayName: spec.displayName || '',
     description: spec.description || '',
     enabled: spec.enabled !== false,
+    targetType: ruleTargetType(rule),
     pathPatternsText: (spec.pathPatterns || []).join('\n'),
+    excludePathPatternsText: (spec.excludePathPatterns || []).join('\n'),
     password: '',
     priority: spec.priority ?? 0,
     ttlSeconds: spec.ttlSeconds ?? 3600,
@@ -217,13 +246,25 @@ function normalizePatterns(value: string) {
     .filter((item, index, items) => items.indexOf(item) === index)
 }
 
+function defaultPathPatternsText(targetType: SafeBoxRuleTargetType, row: RouteTreeRow | null) {
+  if (targetType === 'SITE') {
+    return '/**'
+  }
+  if (!row || row.path === '/') {
+    return targetType === 'ATTACHMENT' ? '/upload/**' : '/'
+  }
+  return row.path
+}
+
 function buildRequest(): SafeBoxRuleRequest {
   const request: SafeBoxRuleRequest = {
     name: form.name || undefined,
     displayName: form.displayName.trim(),
     description: form.description.trim(),
     enabled: form.enabled,
+    targetType: form.targetType,
     pathPatterns: normalizePatterns(form.pathPatternsText),
+    excludePathPatterns: normalizePatterns(form.excludePathPatternsText),
     priority: Number(form.priority) || 0,
     ttlSeconds: Number(form.ttlSeconds) || 3600,
   }
@@ -262,6 +303,7 @@ async function fetchRules(options: { excludeNames?: string[] } = {}) {
       size: RULE_LIST_SIZE,
       keyword: query.keyword.trim() || undefined,
       enabled: query.enabled === '' ? '' : query.enabled === 'true',
+      targetType: query.targetType,
     })
     rules.value = filterRuleListResult(result, options.excludeNames || [])
     syncSelectedRouteState()
@@ -279,6 +321,7 @@ async function handleSearch() {
 async function handleReset() {
   query.keyword = ''
   query.enabled = ''
+  query.targetType = ''
   await fetchRules()
 }
 
@@ -321,7 +364,9 @@ async function handleToggle(rule: SafeBoxRule, enabled: boolean) {
       displayName: spec.displayName,
       description: spec.description || '',
       enabled,
+      targetType: ruleTargetType(rule),
       pathPatterns: spec.pathPatterns || [],
+      excludePathPatterns: spec.excludePathPatterns || [],
       priority: spec.priority ?? 0,
       ttlSeconds: spec.ttlSeconds ?? 3600,
     })
@@ -344,7 +389,7 @@ function confirmDelete(rule: SafeBoxRule) {
 
   Dialog.warning({
     title: '删除保险箱规则',
-    description: `确认删除「${displayName}」？删除后匹配的附件路径将不再要求密码。`,
+    description: `确认删除「${displayName}」？删除后匹配的资源路径将不再要求密码。`,
     confirmText: '删除',
     cancelText: '取消',
     confirmType: 'danger',
@@ -377,7 +422,7 @@ function confirmBatchDelete() {
 
   Dialog.warning({
     title: '批量删除保险箱规则',
-    description: `确认删除当前路径下选中的 ${names.length} 条规则？删除后匹配的附件路径将不再要求这些规则的密码。`,
+    description: `确认删除当前路径下选中的 ${names.length} 条规则？删除后匹配的资源路径将不再要求这些规则的密码。`,
     confirmText: '删除',
     cancelText: '取消',
     confirmType: 'danger',
@@ -486,6 +531,10 @@ function formatTtl(seconds?: number) {
   return `${Math.round(seconds / 60)} 分钟`
 }
 
+function formatTargetType(rule: SafeBoxRule) {
+  return targetTypeLabel(ruleTargetType(rule))
+}
+
 function primaryPatternForRoute(rule: SafeBoxRule, row: RouteTreeRow | null) {
   const patterns = displayPatterns(rule)
   if (!row) {
@@ -564,14 +613,14 @@ async function fetchMatchPreview() {
   previewLoading.value = true
   previewError.value = ''
   try {
-    const result = await previewSafeBoxRuleMatch(path)
+    const result = await previewSafeBoxRuleMatch(path, query.targetType)
     if (requestId === previewRequestId) {
       preview.value = result
     }
   } catch (error) {
     if (requestId === previewRequestId) {
       preview.value = null
-      previewError.value = getErrorMessage(error, '预览附件路径命中失败')
+      previewError.value = getErrorMessage(error, '预览资源路径命中失败')
     }
   } finally {
     if (requestId === previewRequestId) {
@@ -614,7 +663,10 @@ function routeRowStatusText(row: RouteTreeRow) {
 }
 
 function routeRowLabel(row: RouteTreeRow) {
-  return row.isRoot ? '附件根目录' : row.label
+  if (row.isRoot) {
+    return row.targetType ? `${targetTypeLabel(row.targetType)}根目录` : '全部资源'
+  }
+  return row.label
 }
 
 function routeRowCountText(row: RouteTreeRow) {
@@ -633,8 +685,10 @@ function selectRoute(row: RouteTreeRow) {
   clearSelectedRuleNames()
 }
 
-function selectRouteByPath(path: string) {
-  const row = routeTreeRows.value.find((item) => item.path === path)
+function selectRouteByBreadcrumb(crumb: RouteBreadcrumbItem) {
+  const row = routeTreeRows.value.find((item) =>
+    crumb.key ? item.key === crumb.key : item.path === crumb.path,
+  )
   if (row) {
     selectRoute(row)
   }
@@ -700,7 +754,13 @@ function toggleRouteExpanded(row: RouteTreeRow) {
     nextCollapsedKeys.delete(row.key)
   } else {
     nextCollapsedKeys.add(row.key)
-    if (selectedRouteKey.value && isRouteDescendant(selectedRouteKey.value, row.path)) {
+    const selectedRow = selectedRouteRow.value
+    if (
+      selectedRow &&
+      selectedRow.key !== row.key &&
+      selectedRow.targetType === row.targetType &&
+      isRouteDescendant(selectedRow.path, row.path)
+    ) {
       selectRoute(row)
     }
   }
@@ -735,6 +795,19 @@ watch(previewPath, () => {
   scheduleMatchPreview()
 })
 
+watch(
+  () => form.targetType,
+  (targetType) => {
+    if (!modalVisible.value || isEditing.value) {
+      return
+    }
+    form.pathPatternsText = defaultPathPatternsText(targetType, selectedRouteRow.value)
+    if (targetType !== 'SITE') {
+      form.excludePathPatternsText = ''
+    }
+  },
+)
+
 watch(selectedRouteRuleNames, (names) => {
   const routeRuleNameSet = new Set(names)
   const nextSelectedNames = new Set(
@@ -765,7 +838,7 @@ onBeforeUnmount(() => {
         </div>
         <div>
           <h1 class="safe-box-console__title">保险箱规则</h1>
-          <p class="safe-box-console__subtitle">通过路径模式和访问密码保护 Halo 附件资源。</p>
+          <p class="safe-box-console__subtitle">通过路径模式和访问密码保护 Halo 资源访问。</p>
         </div>
       </div>
       <div class="safe-box-console__actions">
@@ -825,9 +898,9 @@ onBeforeUnmount(() => {
       <div class="safe-box-match-preview">
         <div class="safe-box-match-preview__head">
           <div>
-            <h2 class="safe-box-section-heading__title">附件路径命中预览</h2>
+            <h2 class="safe-box-section-heading__title">资源路径命中预览</h2>
             <p class="safe-box-section-heading__description">
-              输入附件 URL 或路径，查看后端实际命中的保险箱规则。
+              输入 URL 或路径，查看后端实际命中的保险箱规则。
             </p>
           </div>
           <VStatusDot
@@ -838,11 +911,11 @@ onBeforeUnmount(() => {
 
         <div class="safe-box-match-preview__input-row">
           <label class="safe-box-field safe-box-match-preview__field">
-            <span class="safe-box-field__label">附件 URL 或路径</span>
+            <span class="safe-box-field__label">URL 或路径</span>
             <input
               v-model="previewPath"
               class="safe-box-input"
-              placeholder="/upload/private/report.pdf 或 https://example.com/upload/private/report.pdf"
+              placeholder="/private-page 或 https://example.com/upload/private/report.pdf"
               type="text"
               @keydown.enter.prevent="fetchMatchPreview"
             />
@@ -941,7 +1014,7 @@ onBeforeUnmount(() => {
           </template>
 
           <p v-else class="safe-box-match-preview__notice">
-            输入附件 URL 或路径后显示命中结果。
+            输入 URL 或路径后显示命中结果。
           </p>
         </div>
       </div>
@@ -950,7 +1023,7 @@ onBeforeUnmount(() => {
     <VCard class="safe-box-route-workspace-card">
       <div class="safe-box-workspace-head">
         <div>
-          <h2 class="safe-box-section-heading__title">附件路由</h2>
+          <h2 class="safe-box-section-heading__title">保护对象路由</h2>
           <p class="safe-box-section-heading__description">选择路径后在右侧维护规则。</p>
         </div>
         <div class="safe-box-toolbar">
@@ -969,6 +1042,16 @@ onBeforeUnmount(() => {
             <option value="true">仅启用</option>
             <option value="false">仅停用</option>
           </select>
+          <select v-model="query.targetType" class="safe-box-input safe-box-select" @change="handleSearch">
+            <option value="">全部对象</option>
+            <option
+              v-for="option in TARGET_TYPE_OPTIONS"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </option>
+          </select>
           <VButton type="secondary" @click="handleReset">重置</VButton>
           <VButton type="primary" @click="handleSearch">查询</VButton>
         </div>
@@ -982,7 +1065,7 @@ onBeforeUnmount(() => {
         <VEmpty
           v-if="!rules.items.length"
           title="暂无保险箱规则"
-          message="创建一条规则后，匹配路径的附件访问会先经过密码校验。"
+          message="创建一条规则后，匹配路径的资源访问会先经过密码校验。"
         >
           <template #actions>
             <VButton
@@ -997,7 +1080,7 @@ onBeforeUnmount(() => {
 
         <template v-else>
           <div class="safe-box-route-workspace">
-            <div class="safe-box-route-tree" aria-label="附件路由树" role="tree">
+            <div class="safe-box-route-tree" aria-label="保护对象路由树" role="tree">
               <div class="safe-box-route-tree__head" aria-hidden="true">
                 <span>路径节点</span>
                 <span>状态</span>
@@ -1061,13 +1144,13 @@ onBeforeUnmount(() => {
                   <div>
                     <span class="safe-box-route-detail__label">当前节点</span>
                     <nav class="safe-box-route-crumbs" aria-label="当前路径">
-                      <template v-for="crumb in selectedRouteBreadcrumbs" :key="crumb.path">
+                      <template v-for="crumb in selectedRouteBreadcrumbs" :key="crumb.key || crumb.path">
                         <button
                           class="safe-box-route-crumbs__item"
                           :class="{ 'safe-box-route-crumbs__item--current': crumb.current }"
                           :disabled="crumb.current"
                           type="button"
-                          @click="selectRouteByPath(crumb.path)"
+                          @click="selectRouteByBreadcrumb(crumb)"
                         >
                           {{ crumb.label }}
                         </button>
@@ -1084,6 +1167,7 @@ onBeforeUnmount(() => {
                       {{ selectedRouteRow?.path || '-' }}
                     </h3>
                     <div class="safe-box-route-detail__context" aria-label="当前路径规则概览">
+                      <span>对象 {{ targetTypeLabel(selectedRouteRow?.targetType) }}</span>
                       <span>直属规则 {{ selectedRouteRuleTotal }}</span>
                       <span>继承生效 {{ selectedRouteInheritedRuleTotal }}</span>
                       <span>命中候选 {{ selectedRouteEffectiveRuleTotal }}</span>
@@ -1199,6 +1283,9 @@ onBeforeUnmount(() => {
                               :class="routeRuleHitClass(rule)"
                             >
                               {{ routeRuleHitText(rule) }}
+                            </span>
+                            <span class="safe-box-route-rule__target">
+                              {{ formatTargetType(rule) }}
                             </span>
                             <h4 class="safe-box-route-rule__title">{{ ruleDisplayName(rule) }}</h4>
                           </div>
@@ -1364,8 +1451,21 @@ onBeforeUnmount(() => {
               v-model="form.displayName"
               class="safe-box-input"
               maxlength="80"
-              placeholder="例如：私密附件"
+              placeholder="例如：私密页面"
             />
+          </label>
+
+          <label class="safe-box-field">
+            <span class="safe-box-field__label">保护对象</span>
+            <select v-model="form.targetType" class="safe-box-input safe-box-select">
+              <option
+                v-for="option in TARGET_TYPE_OPTIONS"
+                :key="option.value"
+                :value="option.value"
+              >
+                {{ option.label }}
+              </option>
+            </select>
           </label>
 
           <label class="safe-box-field">
@@ -1395,11 +1495,25 @@ onBeforeUnmount(() => {
           <textarea
             v-model="form.pathPatternsText"
             class="safe-box-textarea"
-            placeholder="/upload/private&#10;/upload/private/reports"
+            :readonly="form.targetType === 'SITE'"
+            placeholder="/private-page&#10;/upload/private"
             rows="5"
           ></textarea>
           <span class="safe-box-field__help">
-            每行一个路径；父路径会覆盖子路径，也支持 <code>*</code>、<code>**</code>、<code>?</code>。
+            每行一个路径；全站私密固定使用 <code>/**</code>，也支持 <code>*</code>、<code>**</code>、<code>?</code>。
+          </span>
+        </label>
+
+        <label v-if="form.targetType === 'SITE'" class="safe-box-field">
+          <span class="safe-box-field__label">自定义排除路径</span>
+          <textarea
+            v-model="form.excludePathPatternsText"
+            class="safe-box-textarea"
+            placeholder="/public/**&#10;/about"
+            rows="4"
+          ></textarea>
+          <span class="safe-box-field__help">
+            内置已排除 <code>/safebox/**</code>、<code>/apis/**</code>、<code>/console/**</code> 等系统路径。
           </span>
         </label>
 
@@ -1412,7 +1526,7 @@ onBeforeUnmount(() => {
             v-model="form.password"
             autocomplete="new-password"
             class="safe-box-input"
-            placeholder="输入访问附件时需要校验的密码"
+            placeholder="输入访问资源时需要校验的密码"
             type="password"
           />
         </label>
@@ -1423,7 +1537,7 @@ onBeforeUnmount(() => {
             v-model="form.description"
             class="safe-box-textarea"
             maxlength="500"
-            placeholder="说明这条规则保护哪些附件或使用场景"
+            placeholder="说明这条规则保护哪些资源或使用场景"
             rows="3"
           ></textarea>
         </label>
@@ -2339,6 +2453,19 @@ onBeforeUnmount(() => {
   color: #64748b;
   background: #f1f5f9;
   border-color: #e2e8f0;
+}
+
+.safe-box-route-rule__target {
+  padding: 2px 7px;
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+  white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 .safe-box-route-rule__description {

@@ -18,7 +18,7 @@
 import type { Match } from './match';
 
 /**
- * 附件路径规则命中预览
+ * 资源路径规则命中预览
  * @export
  * @interface SafeBoxRuleMatchPreview
  */
@@ -48,4 +48,3 @@ export interface SafeBoxRuleMatchPreview {
      */
     'normalizedPath'?: string;
 }
-

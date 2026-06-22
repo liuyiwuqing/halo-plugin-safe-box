@@ -7,6 +7,7 @@ import run.halo.app.extension.SchemeManager;
 import run.halo.app.extension.index.IndexSpecs;
 import run.halo.app.plugin.BasePlugin;
 import run.halo.app.plugin.PluginContext;
+import site.muyin.safebox.model.SafeBoxRuleTargetType;
 import site.muyin.safebox.scheme.SafeBoxRule;
 
 /**
@@ -33,6 +34,10 @@ public class SafeBoxPlugin extends BasePlugin {
                 .indexFunc(rule -> rule.getSpec() == null ? null : rule.getSpec().getDisplayName()));
             indexSpecs.add(IndexSpecs.<SafeBoxRule, Boolean>single("spec.enabled", Boolean.class)
                 .indexFunc(rule -> rule.getSpec() == null ? null : rule.getSpec().getEnabled()));
+            indexSpecs.add(IndexSpecs.<SafeBoxRule, String>single("spec.targetType", String.class)
+                .indexFunc(rule -> rule.getSpec() == null
+                    ? SafeBoxRuleTargetType.ATTACHMENT.name()
+                    : SafeBoxRuleTargetType.orDefault(rule.getSpec().getTargetType()).name()));
             indexSpecs.add(IndexSpecs.<SafeBoxRule, Integer>single("spec.priority", Integer.class)
                 .indexFunc(rule -> rule.getSpec() == null ? null : rule.getSpec().getPriority()));
         });

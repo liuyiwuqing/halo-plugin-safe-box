@@ -1,8 +1,12 @@
-import type { SafeBoxRule } from '../../api'
+import type { SafeBoxRule, SafeBoxRuleTargetType } from '../../api'
+
+export type RuleTargetFilter = SafeBoxRuleTargetType | ''
 
 interface RouteTreeNode {
+  key: string
   label: string
   path: string
+  targetType?: SafeBoxRuleTargetType
   rules: SafeBoxRule[]
   children: Map<string, RouteTreeNode>
 }
@@ -11,6 +15,7 @@ export interface RouteTreeRow {
   key: string
   label: string
   path: string
+  targetType?: SafeBoxRuleTargetType
   depth: number
   rules: SafeBoxRule[]
   enabledCount: number
@@ -23,6 +28,7 @@ export interface RouteTreeRow {
 export interface RouteBreadcrumbItem {
   label: string
   path: string
+  key?: string
   current: boolean
 }
 
@@ -42,8 +48,26 @@ export interface RouteRuleMatch {
   finalHit: boolean
 }
 
+const TARGET_LABELS: Record<SafeBoxRuleTargetType, string> = {
+  ATTACHMENT: '附件',
+  ROUTE: '指定路由',
+  SITE: '全站私密',
+}
+
+export function ruleTargetType(rule: SafeBoxRule): SafeBoxRuleTargetType {
+  return rule.spec?.targetType || 'ATTACHMENT'
+}
+
+export function targetTypeLabel(targetType?: SafeBoxRuleTargetType) {
+  return targetType ? TARGET_LABELS[targetType] : '全部资源'
+}
+
 export function displayPatterns(rule: SafeBoxRule) {
-  return rule.spec?.pathPatterns?.filter(Boolean) || []
+  const patterns = rule.spec?.pathPatterns?.filter(Boolean) || []
+  if (!patterns.length && ruleTargetType(rule) === 'SITE') {
+    return ['/**']
+  }
+  return patterns
 }
 
 export function normalizeRoutePattern(value: string) {
@@ -63,19 +87,52 @@ export function routePathFromPattern(pattern: string) {
   return normalized
 }
 
-export function buildRouteTreeRows(items: SafeBoxRule[], collapsedKeys: Set<string>) {
+export function buildRouteTreeRows(
+  items: SafeBoxRule[],
+  collapsedKeys: Set<string>,
+  targetTypeFilter: RuleTargetFilter = '',
+) {
   const root: RouteTreeNode = {
-    label: '附件',
+    key: targetTypeFilter ? `${targetTypeFilter}:/` : 'ALL:/',
+    label: targetTypeLabel(targetTypeFilter || undefined),
     path: '/',
+    targetType: targetTypeFilter || undefined,
     rules: [],
     children: new Map(),
   }
+  const targetRoots = new Map<SafeBoxRuleTargetType, RouteTreeNode>()
+
+  const rootForRule = (rule: SafeBoxRule) => {
+    const targetType = ruleTargetType(rule)
+    if (targetTypeFilter) {
+      return root
+    }
+    const existing = targetRoots.get(targetType)
+    if (existing) {
+      return existing
+    }
+    const targetRoot: RouteTreeNode = {
+      key: `${targetType}:/`,
+      label: targetTypeLabel(targetType),
+      path: '/',
+      targetType,
+      rules: [],
+      children: new Map(),
+    }
+    targetRoots.set(targetType, targetRoot)
+    root.children.set(targetType, targetRoot)
+    return targetRoot
+  }
 
   items.forEach((rule) => {
+    const targetType = ruleTargetType(rule)
+    if (targetTypeFilter && targetType !== targetTypeFilter) {
+      return
+    }
     displayPatterns(rule).forEach((pattern) => {
       const routePath = routePathFromPattern(pattern)
       const segments = routePath.split('/').filter(Boolean)
-      let current = root
+      let current = rootForRule(rule)
 
       if (!segments.length) {
         addRuleToRoute(current, rule)
@@ -91,8 +148,10 @@ export function buildRouteTreeRows(items: SafeBoxRule[], collapsedKeys: Set<stri
         }
 
         const child: RouteTreeNode = {
+          key: `${current.targetType || targetType}:${childPath}`,
           label: segment,
           path: childPath,
+          targetType: current.targetType || targetType,
           rules: [],
           children: new Map(),
         }
@@ -110,12 +169,13 @@ export function buildRouteTreeRows(items: SafeBoxRule[], collapsedKeys: Set<stri
       left.label.localeCompare(right.label),
     )
     const hasChildren = children.length > 0
-    const expanded = !collapsedKeys.has(node.path)
+    const expanded = !collapsedKeys.has(node.key)
 
     rows.push({
-      key: node.path,
+      key: node.key,
       label: node.label,
       path: node.path,
+      targetType: node.targetType,
       depth,
       rules: node.rules,
       enabledCount: node.rules.filter((rule) => rule.spec?.enabled !== false).length,
@@ -136,13 +196,16 @@ export function buildRouteTreeRows(items: SafeBoxRule[], collapsedKeys: Set<stri
   return rows
 }
 
-export function buildRouteBreadcrumbs(path: string): RouteBreadcrumbItem[] {
+export function buildRouteBreadcrumbs(rowOrPath: RouteTreeRow | string | null): RouteBreadcrumbItem[] {
+  const path = typeof rowOrPath === 'string' ? rowOrPath : rowOrPath?.path || '/'
+  const targetType = typeof rowOrPath === 'string' ? undefined : rowOrPath?.targetType
   const normalizedPath = normalizeRoutePattern(path || '/')
   const segments = normalizedPath.split('/').filter(Boolean)
   const breadcrumbs: RouteBreadcrumbItem[] = [
     {
-      label: '附件',
+      label: targetTypeLabel(targetType),
       path: '/',
+      key: targetType ? `${targetType}:/` : undefined,
       current: normalizedPath === '/',
     },
   ]
@@ -153,6 +216,7 @@ export function buildRouteBreadcrumbs(path: string): RouteBreadcrumbItem[] {
     breadcrumbs.push({
       label: segment,
       path: currentPath,
+      key: targetType ? `${targetType}:${currentPath}` : undefined,
       current: currentPath === normalizedPath,
     })
   })
@@ -160,7 +224,11 @@ export function buildRouteBreadcrumbs(path: string): RouteBreadcrumbItem[] {
   return breadcrumbs
 }
 
-export function buildRouteRuleMatches(items: SafeBoxRule[], path: string) {
+export function buildRouteRuleMatches(
+  items: SafeBoxRule[],
+  path: string,
+  targetTypeFilter: RuleTargetFilter = '',
+) {
   const normalizedPath = normalizeRoutePattern(path || '/')
   if (!normalizedPath) {
     return []
@@ -169,6 +237,10 @@ export function buildRouteRuleMatches(items: SafeBoxRule[], path: string) {
   const matches: RouteRuleMatch[] = []
   items.forEach((rule) => {
     if (rule.spec?.enabled === false) {
+      return
+    }
+    const targetType = ruleTargetType(rule)
+    if (targetTypeFilter && targetType !== targetTypeFilter) {
       return
     }
     const pathMatch = findBestMatch(displayPatterns(rule), normalizedPath)

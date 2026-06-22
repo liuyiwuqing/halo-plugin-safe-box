@@ -31,7 +31,7 @@ public final class SafeBoxUrls {
             .toUri();
     }
 
-    public static URI attachmentLocation(String path) {
+    public static URI protectedLocation(String path) {
         return URI.create(PathPatternMatcher.normalizePath(path));
     }
 }

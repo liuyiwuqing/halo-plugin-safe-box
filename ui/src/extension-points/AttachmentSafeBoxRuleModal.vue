@@ -148,7 +148,7 @@ async function fetchMatchPreview() {
 
   previewLoading.value = true
   try {
-    const result = await previewSafeBoxRuleMatch(path)
+    const result = await previewSafeBoxRuleMatch(path, 'ATTACHMENT')
     if (requestId === previewRequestId) {
       matchPreview.value = result
     }

@@ -88,16 +88,16 @@
 </head>
 <body class="safebox-unlock-page">
   <main class="safebox-unlock">
-    <h1 class="safebox-unlock__title" th:text="${displayName}">受保护附件</h1>
+    <h1 class="safebox-unlock__title" th:text="${displayName}">受保护资源</h1>
     <p class="safebox-unlock__description" th:text="${description}">
-      该附件已开启访问保护，请输入密码后继续访问。
+      该资源已开启访问保护，请输入密码后继续访问。
     </p>
-    <p class="safebox-unlock__error" th:if="${error}" th:text="${error}">密码不正确。</p>
+    <p class="safebox-unlock__error" th:if="${error != null and error != ''}" th:text="${error}">密码不正确。</p>
     <form method="post" th:action="${unlockAction}">
       <input type="hidden" name="path" th:value="${path}">
       <label class="safebox-unlock__label" for="password">访问密码</label>
       <input class="safebox-unlock__input" id="password" name="password" type="password" autocomplete="current-password" autofocus required>
-      <button class="safebox-unlock__button" type="submit">解锁附件</button>
+      <button class="safebox-unlock__button" type="submit">解锁资源</button>
     </form>
   </main>
 </body>

@@ -28,7 +28,7 @@ import { BASE_PATH, COLLECTION_FORMATS, type RequestArgs, BaseAPI, RequiredError
 export const PublicSafeboxMuyinSiteV1alpha1SafeBoxApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
-         * 解锁受保护附件
+         * 解锁受保护资源
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -75,7 +75,7 @@ export const PublicSafeboxMuyinSiteV1alpha1SafeBoxApiFp = function(configuration
     const localVarAxiosParamCreator = PublicSafeboxMuyinSiteV1alpha1SafeBoxApiAxiosParamCreator(configuration)
     return {
         /**
-         * 解锁受保护附件
+         * 解锁受保护资源
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -96,7 +96,7 @@ export const PublicSafeboxMuyinSiteV1alpha1SafeBoxApiFactory = function (configu
     const localVarFp = PublicSafeboxMuyinSiteV1alpha1SafeBoxApiFp(configuration)
     return {
         /**
-         * 解锁受保护附件
+         * 解锁受保护资源
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -114,7 +114,7 @@ export const PublicSafeboxMuyinSiteV1alpha1SafeBoxApiFactory = function (configu
  */
 export class PublicSafeboxMuyinSiteV1alpha1SafeBoxApi extends BaseAPI {
     /**
-     * 解锁受保护附件
+     * 解锁受保护资源
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof PublicSafeboxMuyinSiteV1alpha1SafeBoxApi

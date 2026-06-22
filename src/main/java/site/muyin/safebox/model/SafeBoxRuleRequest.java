@@ -27,8 +27,14 @@ public class SafeBoxRuleRequest {
     @Schema(description = "是否启用")
     private Boolean enabled;
 
-    @Schema(description = "附件保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符")
+    @Schema(description = "保护对象类型，缺省时按 ATTACHMENT 兼容旧规则")
+    private SafeBoxRuleTargetType targetType;
+
+    @Schema(description = "保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符")
     private List<String> pathPatterns;
+
+    @Schema(description = "排除路径，命中后不要求保险箱校验")
+    private List<String> excludePathPatterns;
 
     @Schema(description = "明文密码。创建时必填；更新时为空则保留原密码。")
     private String password;

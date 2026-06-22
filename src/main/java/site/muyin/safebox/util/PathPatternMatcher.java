@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 /**
- * 附件路径匹配器，支持 Ant 风格通配符。
+ * 路径匹配器，支持 Ant 风格通配符。
  *
  * @author Lywq
  * @since 1.0.0

@@ -29,7 +29,7 @@ public class SafeBoxPublicEndpoint implements CustomEndpoint {
     public RouterFunction<ServerResponse> endpoint() {
         return SpringdocRouteBuilder.route()
             .POST("/unlock", safeBoxUnlockRoutes::unlock,
-                builder -> builder.operationId("safebox-unlock").description("解锁受保护附件").tag(PUBLIC_TAG))
+                builder -> builder.operationId("safebox-unlock").description("解锁受保护资源").tag(PUBLIC_TAG))
             .build();
     }
 

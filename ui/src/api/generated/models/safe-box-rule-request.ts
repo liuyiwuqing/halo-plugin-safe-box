@@ -39,6 +39,12 @@ export interface SafeBoxRuleRequest {
      */
     'enabled'?: boolean;
     /**
+     * 排除路径，命中后不要求保险箱校验
+     * @type {Array<string>}
+     * @memberof SafeBoxRuleRequest
+     */
+    'excludePathPatterns'?: Array<string>;
+    /**
      * 规则资源名。更新时必填，创建时可为空。
      * @type {string}
      * @memberof SafeBoxRuleRequest
@@ -51,7 +57,7 @@ export interface SafeBoxRuleRequest {
      */
     'password'?: string;
     /**
-     * 附件保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符
+     * 保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符
      * @type {Array<string>}
      * @memberof SafeBoxRuleRequest
      */
@@ -63,10 +69,15 @@ export interface SafeBoxRuleRequest {
      */
     'priority'?: number;
     /**
+     * 保护对象类型，缺省时按 ATTACHMENT 兼容旧规则
+     * @type {string}
+     * @memberof SafeBoxRuleRequest
+     */
+    'targetType'?: string;
+    /**
      * 解锁有效期，单位秒
      * @type {number}
      * @memberof SafeBoxRuleRequest
      */
     'ttlSeconds'?: number;
 }
-

@@ -8,6 +8,7 @@ import run.halo.app.extension.ListResult;
 import run.halo.app.extension.PageRequest;
 import site.muyin.safebox.model.SafeBoxRuleRequest;
 import site.muyin.safebox.model.SafeBoxRuleMatchPreview;
+import site.muyin.safebox.model.SafeBoxRuleTargetType;
 import site.muyin.safebox.query.SafeBoxRuleQuery;
 import site.muyin.safebox.scheme.SafeBoxRule;
 
@@ -35,7 +36,11 @@ public interface SafeBoxRuleService {
 
     Mono<SafeBoxRule> findMatchedRule(String path);
 
+    Mono<SafeBoxRule> findMatchedRule(String path, SafeBoxRuleTargetType targetType);
+
     Mono<SafeBoxRuleMatchPreview> previewMatch(String path);
+
+    Mono<SafeBoxRuleMatchPreview> previewMatch(String path, SafeBoxRuleTargetType targetType);
 
     boolean verifyPassword(SafeBoxRule rule, String rawPassword);
 }
