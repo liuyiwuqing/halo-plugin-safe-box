@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { Attachment } from '@halo-dev/api-client'
 import {
+  IconEye,
+  IconEyeOff,
   IconLockPasswordLine,
   Toast,
   VButton,
@@ -35,6 +37,7 @@ const emit = defineEmits<{
 
 const visible = ref(false)
 const saving = ref(false)
+const passwordVisible = ref(true)
 const previewLoading = ref(false)
 const previewError = ref('')
 const matchPreview = ref<SafeBoxRuleMatchPreview | null>(null)
@@ -380,7 +383,23 @@ function getErrorMessage(error: unknown, fallback: string) {
             class="safe-box-field safe-box-field--wide"
           >
             <span>访问密码</span>
-            <input v-model="form.password" autocomplete="new-password" type="password" />
+            <div class="safe-box-password-input">
+              <input
+                v-model="form.password"
+                autocomplete="new-password"
+                :type="passwordVisible ? 'text' : 'password'"
+              />
+              <button
+                class="safe-box-password-input__toggle"
+                type="button"
+                :aria-label="passwordVisible ? '隐藏访问密码' : '显示访问密码'"
+                :title="passwordVisible ? '隐藏访问密码' : '显示访问密码'"
+                @click.stop="passwordVisible = !passwordVisible"
+              >
+                <IconEyeOff v-if="passwordVisible" />
+                <IconEye v-else />
+              </button>
+            </div>
           </label>
           <label class="safe-box-field">
             <span>优先级</span>
@@ -757,6 +776,46 @@ function getErrorMessage(error: unknown, fallback: string) {
 .safe-box-field input {
   height: 36px;
   padding: 0 10px;
+}
+
+.safe-box-password-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.safe-box-password-input input {
+  padding-right: 40px;
+}
+
+.safe-box-password-input__toggle {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  place-items: center;
+  color: #64748b;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  transform: translateY(-50%);
+}
+
+.safe-box-password-input__toggle:hover,
+.safe-box-password-input__toggle:focus-visible {
+  color: #0f766e;
+  background: #ecfdf5;
+  outline: none;
+}
+
+.safe-box-password-input__toggle svg {
+  width: 16px;
+  height: 16px;
 }
 
 .safe-box-field textarea {

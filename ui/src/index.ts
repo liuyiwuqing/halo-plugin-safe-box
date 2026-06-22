@@ -1,8 +1,8 @@
 import { definePlugin } from '@halo-dev/ui-shared'
 import { IconLockPasswordLine } from '@halo-dev/components'
-import {defineAsyncComponent, markRaw, type Ref} from 'vue'
+import { markRaw } from 'vue'
 import SafeBoxRuleConsole from './views/console/SafeBoxRuleConsole.vue'
-import {ATTACHMENT_SAFE_BOX_RULE_MANAGE_PERMISSION} from "@/extension-points/attachment-safe-box-rule-core.ts";
+import { createAttachmentSafeBoxRuleOperationItems } from './extension-points/attachment-safe-box-rule'
 
 export default definePlugin({
   components: {},
@@ -28,18 +28,6 @@ export default definePlugin({
     },
   ],
   extensionPoints: {
-    "attachment:list-item:operation:create": (attachment: Ref) => {
-      return [
-        {
-          priority: 20,
-          component: defineAsyncComponent(() => import("./extension-points/AttachmentSafeBoxRuleOperation.vue")),
-          permissions: [ATTACHMENT_SAFE_BOX_RULE_MANAGE_PERMISSION],
-          props: {
-            attachment: attachment,
-          },
-          hidden: false,
-        },
-      ];
-    },
+    'attachment:list-item:operation:create': createAttachmentSafeBoxRuleOperationItems,
   },
 })

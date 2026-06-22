@@ -3,6 +3,8 @@ import {
   Dialog,
   IconAddCircle,
   IconDeleteBin,
+  IconEye,
+  IconEyeOff,
   IconFolder,
   IconLockPasswordLine,
   IconRefreshLine,
@@ -93,6 +95,7 @@ const preview = ref<SafeBoxRuleMatchPreview | null>(null)
 const previewLoading = ref(false)
 const previewError = ref('')
 const modalVisible = ref(false)
+const passwordVisible = ref(true)
 const editingRule = ref<SafeBoxRule | null>(null)
 const selectedRouteKey = ref('')
 const selectedRuleNames = ref<Set<string>>(new Set())
@@ -185,6 +188,7 @@ const pagedSelectedRouteRules = computed(() => {
 })
 
 function resetForm() {
+  passwordVisible.value = true
   Object.assign(form, {
     name: '',
     displayName: '',
@@ -216,6 +220,7 @@ function openCreateRouteRule(row: RouteTreeRow | null = selectedRouteRow.value) 
 function openEditModal(rule: SafeBoxRule) {
   const spec = rule.spec || {}
   editingRule.value = rule
+  passwordVisible.value = true
   Object.assign(form, {
     name: rule.metadata?.name || '',
     displayName: spec.displayName || '',
@@ -1522,13 +1527,25 @@ onBeforeUnmount(() => {
             访问密码
             <small v-if="isEditing">留空表示保留旧密码</small>
           </span>
-          <input
-            v-model="form.password"
-            autocomplete="new-password"
-            class="safe-box-input"
-            placeholder="输入访问资源时需要校验的密码"
-            type="password"
-          />
+          <div class="safe-box-password-input">
+            <input
+              v-model="form.password"
+              autocomplete="new-password"
+              class="safe-box-input"
+              placeholder="输入访问资源时需要校验的密码"
+              :type="passwordVisible ? 'text' : 'password'"
+            />
+            <button
+              class="safe-box-password-input__toggle"
+              type="button"
+              :aria-label="passwordVisible ? '隐藏访问密码' : '显示访问密码'"
+              :title="passwordVisible ? '隐藏访问密码' : '显示访问密码'"
+              @click.stop="passwordVisible = !passwordVisible"
+            >
+              <IconEyeOff v-if="passwordVisible" />
+              <IconEye v-else />
+            </button>
+          </div>
         </label>
 
         <label class="safe-box-field">
@@ -2232,6 +2249,46 @@ onBeforeUnmount(() => {
 .safe-box-search__input {
   width: 100%;
   padding: 0 12px 0 40px;
+}
+
+.safe-box-password-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.safe-box-password-input .safe-box-input {
+  padding-right: 42px;
+}
+
+.safe-box-password-input__toggle {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  place-items: center;
+  color: #64748b;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  transform: translateY(-50%);
+}
+
+.safe-box-password-input__toggle:hover,
+.safe-box-password-input__toggle:focus-visible {
+  color: #047857;
+  background: #ecfdf5;
+  outline: none;
+}
+
+.safe-box-password-input__toggle svg {
+  width: 16px;
+  height: 16px;
 }
 
 .safe-box-search:focus-within svg {

@@ -1,10 +1,8 @@
 import type { Attachment } from '@halo-dev/api-client'
 import type { OperationItem } from '@halo-dev/ui-shared'
-import { defineAsyncComponent, type Ref } from 'vue'
-import {
-  ATTACHMENT_SAFE_BOX_RULE_MANAGE_PERMISSION,
-  buildAttachmentSafeBoxRuleRequest,
-} from './attachment-safe-box-rule-core'
+import type { Ref } from 'vue'
+import AttachmentSafeBoxRuleOperation from './AttachmentSafeBoxRuleOperation.vue'
+import { ATTACHMENT_SAFE_BOX_RULE_MANAGE_PERMISSION } from './attachment-safe-box-rule-core'
 
 export {
   ATTACHMENT_SAFE_BOX_RULE_DEFAULT_TTL_SECONDS,
@@ -20,7 +18,7 @@ export function createAttachmentSafeBoxRuleOperationItems(
   return [
     {
       priority: 20,
-      component: defineAsyncComponent(() => import('./AttachmentSafeBoxRuleOperation.vue')),
+      component: AttachmentSafeBoxRuleOperation,
       props: {
         attachment,
       },
