@@ -11,21 +11,17 @@ import {
   VStatusDot,
 } from '@halo-dev/components'
 import { computed, onMounted, reactive, ref } from 'vue'
-import {
-  createSafeBoxRule,
-  previewSafeBoxRuleMatch,
-  type SafeBoxRuleMatchPreview,
-  type SafeBoxRuleMatchPreviewItem,
-} from '../api'
+import { createSafeBoxRule, type SafeBoxRuleMatchPreviewItem } from '../api'
 import {
   attachmentSafeBoxAccessMethods,
   buildAttachmentSafeBoxRuleRequestFromForm,
   createDefaultAttachmentSafeBoxRuleForm,
+  getAttachmentProtectionCapability,
   getAttachmentDisplayName,
   normalizeRulePathPatterns,
-  resolveAttachmentRulePath,
   type AttachmentSafeBoxAccessMethodType,
 } from './attachment-safe-box-rule-core'
+import { useRuleMatchPreview } from '../views/console/use-rule-match-preview'
 
 const props = defineProps<{
   attachment: Attachment
@@ -37,14 +33,24 @@ const emit = defineEmits<{
 
 const visible = ref(false)
 const saving = ref(false)
-const passwordVisible = ref(true)
-const previewLoading = ref(false)
-const previewError = ref('')
-const matchPreview = ref<SafeBoxRuleMatchPreview | null>(null)
+const passwordVisible = ref(false)
 const attachmentName = computed(() => getAttachmentDisplayName(props.attachment))
-const attachmentPath = computed(() => resolveAttachmentRulePath(props.attachment.status?.permalink))
+const protectionCapability = computed(() =>
+  getAttachmentProtectionCapability(props.attachment.status?.permalink),
+)
+const attachmentPath = computed(() =>
+  protectionCapability.value.supported ? protectionCapability.value.path : '',
+)
+const {
+  preview: matchPreview,
+  loading: previewLoading,
+  error: previewError,
+  refresh: fetchMatchPreview,
+} = useRuleMatchPreview(attachmentPath)
 const previewMatches = computed(() => matchPreview.value?.matches || [])
-const previewFinalMatch = computed(() => previewMatches.value[0] || null)
+const previewFinalMatch = computed(
+  () => previewMatches.value.find((match) => match.finalHit) || null,
+)
 const previewFinalRuleName = computed(() =>
   previewFinalMatch.value ? previewRuleDisplayName(previewFinalMatch.value) : '未命名规则',
 )
@@ -59,7 +65,12 @@ const exactExistingRuleName = computed(() =>
 const hasRuleHit = computed(() => !!previewFinalMatch.value)
 const hasExactExistingRule = computed(() => !!exactExistingRuleMatch.value)
 const submitDisabled = computed(
-  () => !attachmentPath.value || previewLoading.value || hasExactExistingRule.value,
+  () =>
+    !attachmentPath.value ||
+    previewLoading.value ||
+    !!previewError.value ||
+    !matchPreview.value ||
+    hasExactExistingRule.value,
 )
 const form = reactive(createDefaultAttachmentSafeBoxRuleForm(props.attachment))
 const selectedMethod = computed(
@@ -67,11 +78,9 @@ const selectedMethod = computed(
     attachmentSafeBoxAccessMethods.find((method) => method.type === form.accessMethod) ||
     attachmentSafeBoxAccessMethods[0],
 )
-let previewRequestId = 0
 
 onMounted(() => {
   visible.value = true
-  void fetchMatchPreview()
 })
 
 function selectAccessMethod(type: AttachmentSafeBoxAccessMethodType) {
@@ -87,10 +96,12 @@ function handleClose() {
 }
 
 async function handleSubmit() {
+  if (saving.value) return
   if (hasExactExistingRule.value) {
     Toast.warning('该附件路径已有启用保险箱规则，不能重复创建')
     return
   }
+  if (submitDisabled.value) return
   if (!validateForm()) {
     return
   }
@@ -116,7 +127,7 @@ async function handleSubmit() {
 
 function validateForm() {
   if (!attachmentPath.value) {
-    Toast.warning('该附件没有固定访问地址，无法创建保险箱规则')
+    Toast.warning(protectionCapability.value.reason)
     return false
   }
   if (!form.displayName.trim()) {
@@ -131,39 +142,23 @@ function validateForm() {
     Toast.warning('访问密码不能为空')
     return false
   }
-  if ((Number(form.ttlSeconds) || 0) < 60) {
-    Toast.warning('解锁有效期不能小于 60 秒')
+  const ttlSeconds = Number(form.ttlSeconds)
+  if (
+    ttlSeconds !== 0 &&
+    (!Number.isInteger(ttlSeconds) || ttlSeconds < 60 || ttlSeconds > 604800)
+  ) {
+    Toast.warning('解锁有效期需为 60 至 604800 秒，或填 0 使用全局默认值')
     return false
   }
   return true
 }
 
-async function fetchMatchPreview() {
-  const path = attachmentPath.value
-  const requestId = ++previewRequestId
-  matchPreview.value = null
-  previewError.value = ''
-
-  if (!path) {
-    previewLoading.value = false
-    return
-  }
-
-  previewLoading.value = true
-  try {
-    const result = await previewSafeBoxRuleMatch(path, 'ATTACHMENT')
-    if (requestId === previewRequestId) {
-      matchPreview.value = result
-    }
-  } catch (error) {
-    if (requestId === previewRequestId) {
-      previewError.value = getErrorMessage(error, '预览附件路径命中失败')
-    }
-  } finally {
-    if (requestId === previewRequestId) {
-      previewLoading.value = false
-    }
-  }
+function editExistingRule() {
+  const match = exactExistingRuleMatch.value
+  if (!match?.ruleName) return
+  const query = new URLSearchParams({ edit: match.ruleName, keyword: match.displayName || '' })
+  window.location.assign(`/console/safe-box?${query}`)
+  handleClose()
 }
 
 function previewRuleDisplayName(match: SafeBoxRuleMatchPreviewItem) {
@@ -194,7 +189,10 @@ function previewWarningDescription() {
 function isExactAttachmentPathMatch(match: SafeBoxRuleMatchPreviewItem) {
   const [matchedPattern] = normalizeRulePathPatterns(match.matchedPattern || '')
   return (
-    !!matchedPattern && matchedPattern === attachmentPath.value && !hasPathWildcard(matchedPattern)
+    match.targetType === 'ATTACHMENT' &&
+    !!matchedPattern &&
+    matchedPattern === attachmentPath.value &&
+    !hasPathWildcard(matchedPattern)
   )
 }
 
@@ -233,19 +231,20 @@ function getErrorMessage(error: unknown, fallback: string) {
           <div class="safe-box-attachment-modal__eyebrow">附件保护</div>
           <h3 class="safe-box-attachment-modal__title">{{ attachmentName }}</h3>
           <p class="safe-box-attachment-modal__path">
-            {{ attachmentPath || '该附件暂无固定访问地址' }}
+            {{ protectionCapability.path || '该附件暂无固定访问地址' }}
           </p>
         </div>
         <VStatusDot
           :state="attachmentPath ? 'success' : 'warning'"
-          :text="attachmentPath ? '可配置' : '缺少地址'"
+          :text="attachmentPath ? '地址符合条件' : '不支持保护'"
         />
       </section>
+      <p class="safe-box-attachment-preview__notice">{{ protectionCapability.reason }}</p>
 
       <section class="safe-box-attachment-modal__section">
         <div class="safe-box-attachment-modal__section-head">
           <h4>命中预览</h4>
-          <p>按后端实际匹配结果展示，优先比较 priority，再比较 specificity。</p>
+          <p>核对全部保护对象的实际匹配结果，优先级更高的规则优先生效。</p>
         </div>
 
         <div class="safe-box-attachment-preview" aria-live="polite">
@@ -258,12 +257,20 @@ function getErrorMessage(error: unknown, fallback: string) {
             class="safe-box-attachment-preview__notice safe-box-attachment-preview__notice--error"
           >
             {{ previewError }}
+            <button type="button" @click="fetchMatchPreview">重试</button>
           </p>
 
           <template v-else-if="matchPreview">
             <div v-if="hasRuleHit" class="safe-box-attachment-preview__warning">
               <strong>{{ previewWarningTitle() }}</strong>
               <span>{{ previewWarningDescription() }}</span>
+              <VButton
+                v-if="hasExactExistingRule"
+                size="sm"
+                type="secondary"
+                @click="editExistingRule"
+                >编辑已有规则</VButton
+              >
             </div>
 
             <div
@@ -335,7 +342,7 @@ function getErrorMessage(error: unknown, fallback: string) {
           </template>
 
           <p v-else class="safe-box-attachment-preview__notice">
-            该附件暂无固定访问地址，无法预览命中规则。
+            {{ protectionCapability.reason }}
           </p>
         </div>
       </section>
@@ -375,8 +382,12 @@ function getErrorMessage(error: unknown, fallback: string) {
             <textarea v-model="form.pathPatternsText" readonly rows="3"></textarea>
           </label>
           <label class="safe-box-field safe-box-field--wide">
-            <span>规则说明</span>
-            <textarea v-model="form.description" rows="2"></textarea>
+            <span>公开解锁说明</span>
+            <textarea
+              v-model="form.description"
+              rows="2"
+              placeholder="此内容会展示给访客，请勿填写内部备注或密码"
+            ></textarea>
           </label>
           <label
             v-if="form.accessMethod === 'password'"
@@ -407,7 +418,8 @@ function getErrorMessage(error: unknown, fallback: string) {
           </label>
           <label class="safe-box-field">
             <span>解锁有效期（秒）</span>
-            <input v-model.number="form.ttlSeconds" min="60" type="number" />
+            <input v-model.number="form.ttlSeconds" min="0" max="604800" type="number" />
+            <span>填 0 使用全局默认值；自定义范围 60–604800 秒。</span>
           </label>
           <label class="safe-box-check">
             <input v-model="form.enabled" type="checkbox" />

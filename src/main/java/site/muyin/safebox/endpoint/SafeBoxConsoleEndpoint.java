@@ -26,10 +26,13 @@ public class SafeBoxConsoleEndpoint implements CustomEndpoint {
 
     private final SafeBoxRuleRoutes safeBoxRuleRoutes;
 
+    private final site.muyin.safebox.endpoint.routes.SafeBoxGrantRoutes safeBoxGrantRoutes;
+
     @Override
     public RouterFunction<ServerResponse> endpoint() {
         return SpringdocRouteBuilder.route()
             .nest(RequestPredicates.path("rules"), safeBoxRuleRoutes::consoleRoutes)
+            .nest(RequestPredicates.path("grants"), safeBoxGrantRoutes::consoleRoutes)
             .build();
     }
 

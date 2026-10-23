@@ -14,6 +14,7 @@ import run.halo.app.plugin.ReactiveSettingFetcher;
 import run.halo.app.security.AdditionalWebFilter;
 import site.muyin.safebox.model.SafeBoxSetting;
 import site.muyin.safebox.scheme.SafeBoxRule;
+import site.muyin.safebox.service.SafeBoxGrantService;
 import site.muyin.safebox.service.SafeBoxRuleService;
 import site.muyin.safebox.util.PathPatternMatcher;
 import site.muyin.safebox.util.SafeBoxProtectedPaths;
@@ -34,6 +35,7 @@ public class SafeBoxProtectionWebFilter implements AdditionalWebFilter {
     private final SafeBoxRuleService safeBoxRuleService;
     private final SafeBoxTokenService tokenService;
     private final PathPatternMatcher pathPatternMatcher;
+    private final SafeBoxGrantService grantService;
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
@@ -56,10 +58,24 @@ public class SafeBoxProtectionWebFilter implements AdditionalWebFilter {
 
     private Mono<Void> filterMatchedRule(ServerWebExchange exchange, WebFilterChain chain, SafeBoxRule rule,
         String path) {
+        exchange.getResponse().getHeaders().setCacheControl("private, no-store");
+        exchange.getResponse().getHeaders().add("Vary", "Cookie");
         var cookie = exchange.getRequest().getCookies().getFirst(tokenService.cookieName(rule));
-        if (cookie != null && tokenService.verify(cookie.getValue(), rule)) {
-            return chain.filter(exchange);
-        }
+        var ticket = exchange.getRequest().getCookies().getFirst(tokenService.grantCookieName(rule));
+        Mono<Boolean> passwordAccess = cookie == null ? Mono.just(false) : tokenService.verify(cookie.getValue(), rule);
+        return passwordAccess.flatMap(valid -> {
+            if (valid) { return chain.filter(exchange); }
+            var method = exchange.getRequest().getMethod();
+            var readable = HttpMethod.GET.equals(method) || HttpMethod.HEAD.equals(method);
+            Mono<Boolean> grantAccess = ticket == null || !readable ? Mono.just(false)
+                : tokenService.verifyGrant(ticket.getValue(), rule).flatMap(grant -> grant
+                    .filter(name -> !"-".equals(name))
+                    .map(name -> grantService.validate(name, rule, path)).orElseGet(() -> Mono.just(false)));
+            return grantAccess.flatMap(allowed -> allowed ? chain.filter(exchange) : deny(exchange, path));
+        });
+    }
+
+    private Mono<Void> deny(ServerWebExchange exchange, String path) {
         if (HttpMethod.GET.equals(exchange.getRequest().getMethod())
             || HttpMethod.HEAD.equals(exchange.getRequest().getMethod())) {
             return redirectToUnlockPage(exchange, path);
@@ -77,7 +93,9 @@ public class SafeBoxProtectionWebFilter implements AdditionalWebFilter {
             return Mono.empty();
         }
         response.setStatusCode(HttpStatus.SEE_OTHER);
-        response.getHeaders().setLocation(SafeBoxUrls.unlockPageLocation(path));
+        var query = exchange.getRequest().getURI().getRawQuery();
+        var returnPath = query == null ? path : path + "?" + query;
+        response.getHeaders().setLocation(SafeBoxUrls.unlockPageLocation(returnPath));
         return response.setComplete();
     }
 

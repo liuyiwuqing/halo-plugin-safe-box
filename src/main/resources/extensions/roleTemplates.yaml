@@ -14,11 +14,13 @@ rules:
       - console.safebox.muyin.site
     resources:
       - rules
+      - grants
     verbs:
       - get
       - list
   - nonResourceURLs:
       - /apis/console.safebox.muyin.site/v1alpha1/rules/match-preview
+      - /apis/console.safebox.muyin.site/v1alpha1/grants/list
     verbs:
       - get
 ---
@@ -41,6 +43,9 @@ rules:
     resources:
       - rules
       - rules/delete
+      - rules/revoke-access
+      - grants
+      - grants/revoke
     verbs:
       - get
       - list
@@ -50,6 +55,7 @@ rules:
   - nonResourceURLs:
       - /apis/console.safebox.muyin.site/v1alpha1/rules/create
       - /apis/console.safebox.muyin.site/v1alpha1/rules/update
+      - /apis/console.safebox.muyin.site/v1alpha1/grants/create
     verbs:
       - create
       - update
@@ -67,9 +73,14 @@ rules:
       - public.safebox.muyin.site
     resources:
       - unlock
+      - logout
+      - grants/exchange
     verbs:
       - create
   - nonResourceURLs:
       - /apis/public.safebox.muyin.site/v1alpha1/unlock
+      - /apis/public.safebox.muyin.site/v1alpha1/logout
+      - /apis/public.safebox.muyin.site/v1alpha1/grants/share/exchange
+      - /apis/public.safebox.muyin.site/v1alpha1/grants/code/exchange
     verbs:
       - create

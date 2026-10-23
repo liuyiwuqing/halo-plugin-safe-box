@@ -26,10 +26,10 @@ class SafeBoxUnlockRoutesTest {
         Mockito.when(ruleService.findMatchedRule("/upload/private/report.pdf"))
             .thenReturn(Mono.just(rule));
         Mockito.when(ruleService.verifyPassword(rule, "wrong-password"))
-            .thenReturn(false);
+            .thenReturn(Mono.just(false));
         var routes = new SafeBoxUnlockRoutes(
             ruleService,
-            new SafeBoxTokenService()
+            testTokens(), new site.muyin.safebox.service.SafeBoxAttemptLimiter()
         );
         var client = WebTestClient
             .bindToRouterFunction(RouterFunctions.route(POST("/unlock"), routes::unlock))
@@ -54,8 +54,8 @@ class SafeBoxUnlockRoutesTest {
         Mockito.when(ruleService.findMatchedRule("https://evil.example/upload/private/report.pdf?download=1"))
             .thenReturn(Mono.just(rule));
         Mockito.when(ruleService.verifyPassword(rule, "correct-password"))
-            .thenReturn(true);
-        var routes = new SafeBoxUnlockRoutes(ruleService, new SafeBoxTokenService());
+            .thenReturn(Mono.just(true));
+        var routes = new SafeBoxUnlockRoutes(ruleService, testTokens(), new site.muyin.safebox.service.SafeBoxAttemptLimiter());
         var client = WebTestClient
             .bindToRouterFunction(RouterFunctions.route(POST("/unlock"), routes::unlock))
             .build();
@@ -67,8 +67,8 @@ class SafeBoxUnlockRoutesTest {
                 .with("password", "correct-password"))
             .exchange()
             .expectStatus().isSeeOther()
-            .expectHeader().valueEquals("Location", "/upload/private/report.pdf")
-            .expectCookie().exists(new SafeBoxTokenService().cookieName(rule));
+            .expectHeader().valueEquals("Location", "/upload/private/report.pdf?download=1")
+            .expectCookie().exists(testTokens().cookieName(rule));
 
         verify(ruleService).verifyPassword(rule, "correct-password");
     }
@@ -85,4 +85,10 @@ class SafeBoxUnlockRoutesTest {
             .setTtlSeconds(3600L));
         return rule;
     }
+    private static SafeBoxTokenService testTokens() {
+        var credentials = Mockito.mock(site.muyin.safebox.service.SafeBoxCredentialService.class);
+        Mockito.when(credentials.signingKey(Mockito.any())).thenReturn(Mono.just("test-server-key"));
+        return new SafeBoxTokenService(credentials);
+    }
+
 }

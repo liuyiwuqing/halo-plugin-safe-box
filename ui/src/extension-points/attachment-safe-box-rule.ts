@@ -22,7 +22,7 @@ export function createAttachmentSafeBoxRuleOperationItems(
       props: {
         attachment,
       },
-      label: '新增保险箱规则',
+      label: '附件保护设置',
       hidden: false,
       permissions: [ATTACHMENT_SAFE_BOX_RULE_MANAGE_PERMISSION],
     },

@@ -41,12 +41,17 @@ public class SafeBoxPlugin extends BasePlugin {
             indexSpecs.add(IndexSpecs.<SafeBoxRule, Integer>single("spec.priority", Integer.class)
                 .indexFunc(rule -> rule.getSpec() == null ? null : rule.getSpec().getPriority()));
         });
+        schemeManager.register(site.muyin.safebox.scheme.SafeBoxGrant.class, indexSpecs -> {
+            indexSpecs.add(IndexSpecs.<site.muyin.safebox.scheme.SafeBoxGrant, String>single("spec.ruleName", String.class)
+                .indexFunc(grant -> grant.getSpec() == null ? null : grant.getSpec().getRuleName()));
+        });
         log.info("SafeBox plugin started.");
     }
 
     @Override
     public void stop() {
         schemeManager.unregister(Scheme.buildFromType(SafeBoxRule.class));
+        schemeManager.unregister(Scheme.buildFromType(site.muyin.safebox.scheme.SafeBoxGrant.class));
         log.info("SafeBox plugin stopped.");
     }
 }

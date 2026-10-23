@@ -101,7 +101,7 @@ class SafeBoxThemeRouterTest {
         Mockito.when(service.findMatchedRule("/upload/private/report.pdf"))
             .thenReturn(Mono.just(rule));
         Mockito.when(service.verifyPassword(rule, "wrong-password"))
-            .thenReturn(false);
+            .thenReturn(Mono.just(false));
         var client = client(service, templateNameResolver());
 
         var location = client.post()
@@ -148,9 +148,9 @@ class SafeBoxThemeRouterTest {
 
     private static WebTestClient client(SafeBoxRuleService service, TemplateNameResolver templateNameResolver) {
         var pageRoutes = new SafeBoxUnlockPageRoutes(service, templateNameResolver);
-        var unlockRoutes = new SafeBoxUnlockRoutes(service, new SafeBoxTokenService());
+        var unlockRoutes = new SafeBoxUnlockRoutes(service, testTokens(), new site.muyin.safebox.service.SafeBoxAttemptLimiter());
         RouterFunctions.Builder builder = RouterFunctions.route();
-        builder.add(new SafeBoxThemeRouter().safeBoxThemeRouterFunction(pageRoutes));
+        builder.add(new SafeBoxThemeRouter().safeBoxThemeRouterFunction(pageRoutes, Mockito.mock(site.muyin.safebox.endpoint.routes.SafeBoxGrantPageRoutes.class)));
         builder.POST(SafeBoxConstants.PUBLIC_UNLOCK_PATH, unlockRoutes::unlock);
         return WebTestClient.bindToRouterFunction(builder.build())
             .handlerStrategies(HandlerStrategies.builder()
@@ -243,4 +243,10 @@ class SafeBoxThemeRouterTest {
             return HtmlUtils.htmlEscape(value == null ? "" : value.toString());
         }
     }
+    private static SafeBoxTokenService testTokens() {
+        var credentials = Mockito.mock(site.muyin.safebox.service.SafeBoxCredentialService.class);
+        Mockito.when(credentials.signingKey(Mockito.any())).thenReturn(Mono.just("test-server-key"));
+        return new SafeBoxTokenService(credentials);
+    }
+
 }

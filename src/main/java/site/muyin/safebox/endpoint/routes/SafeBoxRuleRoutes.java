@@ -16,6 +16,7 @@ import reactor.core.publisher.Mono;
 import run.halo.app.extension.ListResult;
 import site.muyin.safebox.model.SafeBoxRuleMatchPreview;
 import site.muyin.safebox.model.SafeBoxRuleRequest;
+import site.muyin.safebox.model.SafeBoxRuleViews;
 import site.muyin.safebox.model.SafeBoxRuleTargetType;
 import site.muyin.safebox.query.SafeBoxRuleQuery;
 import site.muyin.safebox.scheme.SafeBoxRule;
@@ -72,6 +73,14 @@ public class SafeBoxRuleRoutes {
                         .content(contentBuilder().mediaType(MediaType.APPLICATION_JSON_VALUE)
                             .schema(Builder.schemaBuilder().implementation(SafeBoxRuleRequest.class))))
                     .response(responseBuilder().implementation(SafeBoxRule.class)))
+            .POST("/{name}/revoke-access", request -> safeBoxRuleService.revokeAccess(request.pathVariable("name"))
+                    .flatMap(rule -> ServerResponse.ok().header("Cache-Control", "no-store")
+                        .bodyValue(SafeBoxRuleViews.publicView(rule))),
+                builder -> builder.operationId("safebox-rule-revoke-access").description("撤销规则全部已有授权")
+                    .tag(CONSOLE_TAG)
+                    .parameter(parameterBuilder().name("name").in(ParameterIn.PATH).required(true)
+                        .implementation(String.class))
+                    .response(responseBuilder().implementation(SafeBoxRule.class)))
             .DELETE("/{name}/delete", this::delete,
                 builder -> builder.operationId("safebox-rule-delete").description("删除保险箱规则").tag(CONSOLE_TAG)
                     .parameter(parameterBuilder().name("name").in(ParameterIn.PATH).description("规则资源名")
@@ -83,7 +92,12 @@ public class SafeBoxRuleRoutes {
     private Mono<ServerResponse> list(ServerRequest request) {
         var query = new SafeBoxRuleQuery(request.exchange());
         return safeBoxRuleService.list(query)
-            .flatMap(result -> ServerResponse.ok().bodyValue(result));
+            .flatMap(result -> {
+                var safe = run.halo.app.extension.Unstructured.OBJECT_MAPPER.valueToTree(result);
+                ((com.fasterxml.jackson.databind.node.ObjectNode) safe).set("items", run.halo.app.extension.Unstructured.OBJECT_MAPPER.valueToTree(
+                    result.getItems().stream().map(SafeBoxRuleViews::publicView).toList()));
+                return ServerResponse.ok().bodyValue(safe);
+            });
     }
 
     private Mono<ServerResponse> matchPreview(ServerRequest request) {
@@ -109,24 +123,24 @@ public class SafeBoxRuleRoutes {
     private Mono<ServerResponse> detail(ServerRequest request) {
         return safeBoxRuleService.getByName(request.pathVariable("name"))
             .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "规则不存在")))
-            .flatMap(rule -> ServerResponse.ok().bodyValue(rule));
+            .flatMap(rule -> ServerResponse.ok().bodyValue(SafeBoxRuleViews.publicView(rule)));
     }
 
     private Mono<ServerResponse> create(ServerRequest request) {
         return request.bodyToMono(SafeBoxRuleRequest.class)
             .flatMap(safeBoxRuleService::create)
-            .flatMap(rule -> ServerResponse.ok().bodyValue(rule));
+            .flatMap(rule -> ServerResponse.ok().bodyValue(SafeBoxRuleViews.publicView(rule)));
     }
 
     private Mono<ServerResponse> update(ServerRequest request) {
         return request.bodyToMono(SafeBoxRuleRequest.class)
             .flatMap(safeBoxRuleService::update)
-            .flatMap(rule -> ServerResponse.ok().bodyValue(rule));
+            .flatMap(rule -> ServerResponse.ok().bodyValue(SafeBoxRuleViews.publicView(rule)));
     }
 
     private Mono<ServerResponse> delete(ServerRequest request) {
         return safeBoxRuleService.deleteByName(request.pathVariable("name"))
             .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "规则不存在")))
-            .flatMap(rule -> ServerResponse.ok().bodyValue(rule));
+            .flatMap(rule -> ServerResponse.ok().bodyValue(SafeBoxRuleViews.publicView(rule)));
     }
 }

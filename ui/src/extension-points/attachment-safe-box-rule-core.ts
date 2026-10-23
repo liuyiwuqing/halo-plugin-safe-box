@@ -2,7 +2,8 @@ import type { Attachment } from '@halo-dev/api-client'
 import type { SafeBoxRuleRequest } from '../api'
 import { normalizeRoutePattern } from '../views/console/route-tree'
 
-export const ATTACHMENT_SAFE_BOX_RULE_DEFAULT_TTL_SECONDS = 3600
+// 表单用 0 表示继承插件默认值，请求中省略该字段。
+export const ATTACHMENT_SAFE_BOX_RULE_DEFAULT_TTL_SECONDS = 0
 export const ATTACHMENT_SAFE_BOX_RULE_MANAGE_PERMISSION = 'plugin:safebox:rule:manage'
 
 export type AttachmentSafeBoxAccessMethodType = 'password'
@@ -38,14 +39,42 @@ export const attachmentSafeBoxAccessMethods: AttachmentSafeBoxAccessMethod[] = [
 ]
 
 export function resolveAttachmentRulePath(permalink?: string, baseOrigin = defaultBaseOrigin()) {
+  const capability = getAttachmentProtectionCapability(permalink, baseOrigin)
+  return capability.supported ? capability.path : ''
+}
+
+export function getAttachmentProtectionCapability(
+  permalink?: string,
+  baseOrigin = defaultBaseOrigin(),
+) {
   const value = permalink?.trim()
   if (!value) {
-    return ''
+    return { supported: false, path: '', reason: '该附件没有固定访问地址，无法配置保护。' }
   }
-
-  const pathname = parsePermalinkPathname(value, baseOrigin)
-  const normalizedPath = normalizeRoutePattern(pathname)
-  return normalizedPath === '/' ? '' : normalizedPath
+  try {
+    const url = new URL(value, baseOrigin)
+    const path = normalizeRoutePattern(url.pathname)
+    if (!['http:', 'https:'].includes(url.protocol)) {
+      return { supported: false, path, reason: '仅支持 HTTP 或 HTTPS 附件地址。' }
+    }
+    if (url.origin !== new URL(baseOrigin).origin || url.username || url.password) {
+      return {
+        supported: false,
+        path,
+        reason: '这是外部附件地址，访问不会经过当前 Halo，无法由保险箱保护。',
+      }
+    }
+    if (path !== '/upload' && !path.startsWith('/upload/')) {
+      return { supported: false, path, reason: '附件保护仅支持当前站点 /upload 下的路径。' }
+    }
+    return {
+      supported: true,
+      path,
+      reason: '地址符合配置条件；实际保护要求该请求经过 Halo，代理或 CDN 直出需另行验证。',
+    }
+  } catch {
+    return { supported: false, path: '', reason: '附件地址无效，无法配置保护。' }
+  }
 }
 
 export function createDefaultAttachmentSafeBoxRuleForm(
@@ -57,7 +86,7 @@ export function createDefaultAttachmentSafeBoxRuleForm(
   return {
     accessMethod: 'password',
     displayName: `${displayName} 保险箱规则`,
-    description: `由附件列表为「${displayName}」创建`,
+    description: '',
     enabled: true,
     pathPatternsText: path,
     password: '',
@@ -71,11 +100,15 @@ export function buildAttachmentSafeBoxRuleRequest(
   password: string,
   baseOrigin?: string,
 ): SafeBoxRuleRequest | null {
-  return buildPasswordAccessRuleRequest(attachment, {
-    ...createDefaultAttachmentSafeBoxRuleForm(attachment),
-    password,
-    pathPatternsText: resolveAttachmentRulePath(attachment.status?.permalink, baseOrigin),
-  })
+  return buildPasswordAccessRuleRequest(
+    attachment,
+    {
+      ...createDefaultAttachmentSafeBoxRuleForm(attachment),
+      password,
+      pathPatternsText: resolveAttachmentRulePath(attachment.status?.permalink, baseOrigin),
+    },
+    baseOrigin,
+  )
 }
 
 export function buildAttachmentSafeBoxRuleRequestFromForm(
@@ -101,13 +134,14 @@ export function normalizeRulePathPatterns(value: string) {
 function buildPasswordAccessRuleRequest(
   attachment: Attachment,
   form: AttachmentSafeBoxRuleFormValue,
+  baseOrigin?: string,
 ): SafeBoxRuleRequest | null {
   const password = form.password.trim()
-  const attachmentPath = resolveAttachmentRulePath(attachment.status?.permalink)
-  const pathPatterns = normalizeRulePathPatterns(attachmentPath || form.pathPatternsText)
-  if (!password || !pathPatterns.length) {
+  const attachmentPath = resolveAttachmentRulePath(attachment.status?.permalink, baseOrigin)
+  if (!password || !attachmentPath) {
     return null
   }
+  const pathPatterns = [attachmentPath]
 
   return {
     displayName: form.displayName.trim() || `${getAttachmentDisplayName(attachment)} 保险箱规则`,
@@ -117,15 +151,7 @@ function buildPasswordAccessRuleRequest(
     pathPatterns,
     password,
     priority: Number(form.priority) || 0,
-    ttlSeconds: Number(form.ttlSeconds) || ATTACHMENT_SAFE_BOX_RULE_DEFAULT_TTL_SECONDS,
-  }
-}
-
-function parsePermalinkPathname(permalink: string, baseOrigin: string) {
-  try {
-    return new URL(permalink, baseOrigin).pathname
-  } catch {
-    return permalink
+    ttlSeconds: Number(form.ttlSeconds) || undefined,
   }
 }
 

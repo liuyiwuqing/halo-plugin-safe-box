@@ -71,12 +71,25 @@ export function displayPatterns(rule: SafeBoxRule) {
 }
 
 export function normalizeRoutePattern(value: string) {
-  const trimmed = stripQueryAndFragment(value).trim()
+  // 规则中的问号表示单字符通配符，不能按 URL 查询参数截断。
+  const trimmed = value.trim()
   if (!trimmed) {
     return ''
   }
   const cleanPath = trimmed.replace(/\/{2,}/g, '/').replace(/\/+$/, '')
   return cleanPath.startsWith('/') ? cleanPath || '/' : `/${cleanPath}`
+}
+
+export function normalizeResourcePath(value: string) {
+  let path = value.trim()
+  if (/^(?:[a-z][a-z\d+.-]*:)?\/\//i.test(path)) {
+    try {
+      path = new URL(path, 'http://localhost').pathname
+    } catch {
+      return ''
+    }
+  }
+  return normalizeRoutePattern(stripQueryAndFragment(path))
 }
 
 export function routePathFromPattern(pattern: string) {
@@ -196,7 +209,9 @@ export function buildRouteTreeRows(
   return rows
 }
 
-export function buildRouteBreadcrumbs(rowOrPath: RouteTreeRow | string | null): RouteBreadcrumbItem[] {
+export function buildRouteBreadcrumbs(
+  rowOrPath: RouteTreeRow | string | null,
+): RouteBreadcrumbItem[] {
   const path = typeof rowOrPath === 'string' ? rowOrPath : rowOrPath?.path || '/'
   const targetType = typeof rowOrPath === 'string' ? undefined : rowOrPath?.targetType
   const normalizedPath = normalizeRoutePattern(path || '/')
@@ -229,7 +244,7 @@ export function buildRouteRuleMatches(
   path: string,
   targetTypeFilter: RuleTargetFilter = '',
 ) {
-  const normalizedPath = normalizeRoutePattern(path || '/')
+  const normalizedPath = normalizeResourcePath(path || '/')
   if (!normalizedPath) {
     return []
   }
@@ -289,7 +304,7 @@ function matchPattern(pattern: string, path: string) {
     return null
   }
   const normalizedPattern = normalizeRoutePattern(pattern)
-  const normalizedPath = normalizeRoutePattern(path)
+  const normalizedPath = normalizeResourcePath(path)
   if (!new RegExp(toRegex(normalizedPattern)).test(normalizedPath)) {
     return null
   }
@@ -306,16 +321,13 @@ function toRegex(pattern: string) {
   if (!containsWildcard(pattern)) {
     return `^${escapeRegex(pattern)}(?:/.*)?$`
   }
-  if (pattern.endsWith('/**')) {
-    const prefix = pattern.slice(0, -3)
-    return `^${escapeRegex(prefix)}(?:/.*)?$`
-  }
-
+  const includesDescendants = pattern.endsWith('/**')
+  const effectivePattern = includesDescendants ? pattern.slice(0, -3) : pattern
   let regex = '^'
-  for (let index = 0; index < pattern.length; index++) {
-    const current = pattern[index]
+  for (let index = 0; index < effectivePattern.length; index++) {
+    const current = effectivePattern[index]
     if (current === '*') {
-      const doubleStar = pattern[index + 1] === '*'
+      const doubleStar = effectivePattern[index + 1] === '*'
       if (doubleStar) {
         regex += '.*'
         index++
@@ -330,7 +342,7 @@ function toRegex(pattern: string) {
     }
     regex += escapeRegex(current)
   }
-  return `${regex}$`
+  return includesDescendants ? `${regex}(?:/.*)?$` : `${regex}$`
 }
 
 function specificity(pattern: string) {

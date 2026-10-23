@@ -13,6 +13,102 @@
     "bearerAuth" : [ ]
   } ],
   "paths" : {
+    "/apis/console.safebox.muyin.site/v1alpha1/grants/create" : {
+      "post" : {
+        "description" : "创建临时授权，凭据仅返回一次",
+        "operationId" : "safebox-grant-create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SafeBoxGrantRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "default" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SafeBoxGrantCreated"
+                }
+              }
+            },
+            "description" : "default response"
+          }
+        },
+        "tags" : [ "console.safebox.muyin.site/v1alpha1/SafeBox" ]
+      }
+    },
+    "/apis/console.safebox.muyin.site/v1alpha1/grants/list" : {
+      "get" : {
+        "description" : "分页查询临时分享和访问码授权，不返回凭据",
+        "operationId" : "safebox-grant-list",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "ruleName",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "default" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SafeBoxGrantList"
+                }
+              }
+            },
+            "description" : "default response"
+          }
+        },
+        "tags" : [ "console.safebox.muyin.site/v1alpha1/SafeBox" ]
+      }
+    },
+    "/apis/console.safebox.muyin.site/v1alpha1/grants/{name}/revoke" : {
+      "post" : {
+        "description" : "立即撤销指定临时授权",
+        "operationId" : "safebox-grant-revoke",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "default" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SafeBoxGrant"
+                }
+              }
+            },
+            "description" : "default response"
+          }
+        },
+        "tags" : [ "console.safebox.muyin.site/v1alpha1/SafeBox" ]
+      }
+    },
     "/apis/console.safebox.muyin.site/v1alpha1/rules/create" : {
       "post" : {
         "description" : "创建保险箱规则",
@@ -249,11 +345,118 @@
         "tags" : [ "console.safebox.muyin.site/v1alpha1/SafeBox" ]
       }
     },
+    "/apis/console.safebox.muyin.site/v1alpha1/rules/{name}/revoke-access" : {
+      "post" : {
+        "description" : "撤销规则全部已有授权",
+        "operationId" : "safebox-rule-revoke-access",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "default" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SafeBoxRule"
+                }
+              }
+            },
+            "description" : "default response"
+          }
+        },
+        "tags" : [ "console.safebox.muyin.site/v1alpha1/SafeBox" ]
+      }
+    },
+    "/apis/public.safebox.muyin.site/v1alpha1/grants/code/exchange" : {
+      "post" : {
+        "description" : "兑换独立访问码",
+        "operationId" : "safebox-code-exchange",
+        "requestBody" : {
+          "content" : {
+            "application/x-www-form-urlencoded" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SafeBoxCodeExchangeForm"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "303" : {
+            "description" : "验证成功后跳回资源或解锁页面"
+          }
+        },
+        "tags" : [ "public.safebox.muyin.site/v1alpha1/SafeBox" ]
+      }
+    },
+    "/apis/public.safebox.muyin.site/v1alpha1/grants/share/exchange" : {
+      "post" : {
+        "description" : "兑换临时分享授权",
+        "operationId" : "safebox-share-exchange",
+        "requestBody" : {
+          "content" : {
+            "application/x-www-form-urlencoded" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SafeBoxShareExchangeForm"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "303" : {
+            "description" : "验证成功后跳回资源或解锁页面"
+          }
+        },
+        "tags" : [ "public.safebox.muyin.site/v1alpha1/SafeBox" ]
+      }
+    },
+    "/apis/public.safebox.muyin.site/v1alpha1/logout" : {
+      "post" : {
+        "description" : "退出当前资源授权",
+        "operationId" : "safebox-logout",
+        "requestBody" : {
+          "content" : {
+            "application/x-www-form-urlencoded" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SafeBoxLogoutForm"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "303" : {
+            "description" : "验证成功后跳回资源或解锁页面"
+          }
+        },
+        "tags" : [ "public.safebox.muyin.site/v1alpha1/SafeBox" ]
+      }
+    },
     "/apis/public.safebox.muyin.site/v1alpha1/unlock" : {
       "post" : {
         "description" : "解锁受保护资源",
         "operationId" : "safebox-unlock",
-        "responses" : { },
+        "requestBody" : {
+          "content" : {
+            "application/x-www-form-urlencoded" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SafeBoxUnlockForm"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "303" : {
+            "description" : "验证成功后跳回资源或解锁页面"
+          }
+        },
         "tags" : [ "public.safebox.muyin.site/v1alpha1/SafeBox" ]
       }
     }
@@ -485,6 +688,179 @@
           }
         }
       },
+      "SafeBoxCodeExchangeForm" : {
+        "required" : [ "code", "path" ],
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string",
+            "writeOnly" : true
+          },
+          "path" : {
+            "type" : "string"
+          }
+        }
+      },
+      "SafeBoxGrant" : {
+        "required" : [ "apiVersion", "kind", "metadata", "spec" ],
+        "type" : "object",
+        "properties" : {
+          "apiVersion" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "metadata" : {
+            "$ref" : "#/components/schemas/Metadata"
+          },
+          "spec" : {
+            "$ref" : "#/components/schemas/SafeBoxGrantSpec"
+          }
+        }
+      },
+      "SafeBoxGrantCreated" : {
+        "type" : "object",
+        "properties" : {
+          "credential" : {
+            "type" : "string",
+            "description" : "仅本次返回的分享凭据或完整访问码，请及时复制"
+          },
+          "grant" : {
+            "$ref" : "#/components/schemas/SafeBoxGrant"
+          },
+          "sharePath" : {
+            "type" : "string",
+            "description" : "SHARE 类型的本站相对分享地址，CODE 类型为空"
+          }
+        }
+      },
+      "SafeBoxGrantList" : {
+        "required" : [ "first", "hasNext", "hasPrevious", "items", "last", "page", "size", "total", "totalPages" ],
+        "type" : "object",
+        "properties" : {
+          "first" : {
+            "type" : "boolean",
+            "description" : "Indicates whether current page is the first page."
+          },
+          "hasNext" : {
+            "type" : "boolean",
+            "description" : "Indicates whether current page has previous page."
+          },
+          "hasPrevious" : {
+            "type" : "boolean",
+            "description" : "Indicates whether current page has previous page."
+          },
+          "items" : {
+            "type" : "array",
+            "description" : "A chunk of items.",
+            "items" : {
+              "$ref" : "#/components/schemas/SafeBoxGrant"
+            }
+          },
+          "last" : {
+            "type" : "boolean",
+            "description" : "Indicates whether current page is the last page."
+          },
+          "page" : {
+            "type" : "integer",
+            "description" : "Page number, starts from 1. If not set or equal to 0, it means no pagination.",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "description" : "Size of each page. If not set or equal to 0, it means no pagination.",
+            "format" : "int32"
+          },
+          "total" : {
+            "type" : "integer",
+            "description" : "Total elements.",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "description" : "Indicates total pages.",
+            "format" : "int64"
+          }
+        }
+      },
+      "SafeBoxGrantRequest" : {
+        "required" : [ "path", "ruleName", "type" ],
+        "type" : "object",
+        "properties" : {
+          "expiresAt" : {
+            "type" : "string",
+            "description" : "到期时间，默认 24 小时，须在 60 秒至 30 天之间",
+            "format" : "date-time"
+          },
+          "includeChildren" : {
+            "type" : "boolean"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "ruleName" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "SHARE", "CODE" ]
+          }
+        }
+      },
+      "SafeBoxGrantSpec" : {
+        "required" : [ "expiresAt", "path", "ruleName", "type" ],
+        "type" : "object",
+        "properties" : {
+          "accessVersion" : {
+            "type" : "string",
+            "description" : "创建时的规则授权版本，规则撤销所有授权后立即失效"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "description" : "到期时间，UTC",
+            "format" : "date-time"
+          },
+          "includeChildren" : {
+            "type" : "boolean",
+            "description" : "是否同时允许该路径的子路径，默认 false"
+          },
+          "lastUsedAt" : {
+            "type" : "string",
+            "description" : "最近一次兑换时间，不代表资源下载完成",
+            "format" : "date-time"
+          },
+          "path" : {
+            "type" : "string",
+            "description" : "本站资源路径，不包含查询参数或通配符"
+          },
+          "revoked" : {
+            "type" : "boolean"
+          },
+          "ruleName" : {
+            "type" : "string",
+            "description" : "关联的规则资源名"
+          },
+          "type" : {
+            "type" : "string",
+            "description" : "授权类型",
+            "enum" : [ "SHARE", "CODE" ]
+          }
+        }
+      },
+      "SafeBoxLogoutForm" : {
+        "required" : [ "path" ],
+        "type" : "object",
+        "properties" : {
+          "path" : {
+            "type" : "string"
+          }
+        }
+      },
       "SafeBoxRule" : {
         "required" : [ "apiVersion", "kind", "metadata", "spec" ],
         "type" : "object",
@@ -638,9 +1014,17 @@
         "required" : [ "displayName" ],
         "type" : "object",
         "properties" : {
+          "accessVersion" : {
+            "type" : "string",
+            "description" : "访问授权版本，撤销时更新"
+          },
           "createTime" : {
             "type" : "string",
             "description" : "创建时间"
+          },
+          "credentialSecretName" : {
+            "type" : "string",
+            "description" : "凭据 Secret 名称"
           },
           "description" : {
             "maxLength" : 500,
@@ -666,7 +1050,8 @@
           },
           "passwordHash" : {
             "type" : "string",
-            "description" : "密码哈希，格式为 sha256$salt$hash"
+            "description" : "仅用于读取旧规则的密码哈希",
+            "writeOnly" : true
           },
           "pathPatterns" : {
             "type" : "array",
@@ -694,6 +1079,32 @@
           "updateTime" : {
             "type" : "string",
             "description" : "更新时间"
+          }
+        }
+      },
+      "SafeBoxShareExchangeForm" : {
+        "required" : [ "name", "token" ],
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "token" : {
+            "type" : "string",
+            "writeOnly" : true
+          }
+        }
+      },
+      "SafeBoxUnlockForm" : {
+        "required" : [ "password", "path" ],
+        "type" : "object",
+        "properties" : {
+          "password" : {
+            "type" : "string",
+            "writeOnly" : true
+          },
+          "path" : {
+            "type" : "string"
           }
         }
       },

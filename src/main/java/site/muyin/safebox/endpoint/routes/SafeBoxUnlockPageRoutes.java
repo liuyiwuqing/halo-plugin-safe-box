@@ -46,7 +46,7 @@ public class SafeBoxUnlockPageRoutes {
 
     private Mono<ServerResponse> renderWithRule(ServerRequest request, SafeBoxRule rule, String path) {
         var model = new HashMap<String, Object>();
-        model.put("rule", rule);
+        model.put("rule", site.muyin.safebox.model.SafeBoxRuleViews.publicView(rule));
         model.put("path", path);
         model.put("displayName", displayName(rule));
         model.put("description", description(rule));
@@ -56,6 +56,8 @@ public class SafeBoxUnlockPageRoutes {
         return templateNameResolver
             .resolveTemplateNameOrDefault(request.exchange(), SafeBoxConstants.PUBLIC_UNLOCK_PAGE_TEMPLATE)
             .flatMap(templateName -> ServerResponse.ok()
+                .header("Cache-Control", "no-store")
+                .header("Referrer-Policy", "no-referrer")
                 .contentType(MediaType.TEXT_HTML)
                 .render(templateName, model));
     }

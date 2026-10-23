@@ -99,6 +99,19 @@
       <input class="safebox-unlock__input" id="password" name="password" type="password" autocomplete="current-password" autofocus required>
       <button class="safebox-unlock__button" type="submit">解锁资源</button>
     </form>
+    <details style="margin-top: 18px">
+      <summary>使用独立访问码</summary>
+      <form method="post" action="/apis/public.safebox.muyin.site/v1alpha1/grants/code/exchange">
+        <input type="hidden" name="path" th:value="${path}">
+        <label class="safebox-unlock__label" for="code">访问码</label>
+        <input class="safebox-unlock__input" id="code" name="code" autocomplete="off" required>
+        <button class="safebox-unlock__button" type="submit">验证访问码</button>
+      </form>
+    </details>
+    <form method="post" action="/apis/public.safebox.muyin.site/v1alpha1/logout">
+      <input type="hidden" name="path" th:value="${path}">
+      <button class="safebox-unlock__button" type="submit">退出当前资源授权</button>
+    </form>
   </main>
 </body>
 </html>

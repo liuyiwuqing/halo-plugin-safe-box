@@ -28,6 +28,8 @@ public interface SafeBoxRuleService {
 
     Mono<SafeBoxRule> deleteByName(String name);
 
+    Mono<SafeBoxRule> revokeAccess(String name);
+
     Mono<ListResult<SafeBoxRule>> list(SafeBoxRuleQuery query);
 
     Mono<ListResult<SafeBoxRule>> list(ListOptions listOptions, PageRequest pageRequest);
@@ -42,5 +44,5 @@ public interface SafeBoxRuleService {
 
     Mono<SafeBoxRuleMatchPreview> previewMatch(String path, SafeBoxRuleTargetType targetType);
 
-    boolean verifyPassword(SafeBoxRule rule, String rawPassword);
+    Mono<Boolean> verifyPassword(SafeBoxRule rule, String rawPassword);
 }

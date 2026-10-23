@@ -1,11 +1,14 @@
 package site.muyin.safebox.util;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import org.springframework.http.server.PathContainer;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+import org.springframework.web.util.UriUtils;
 
 /**
  * 路径匹配器，支持 Ant 风格通配符。
@@ -15,6 +18,13 @@ import org.springframework.util.StringUtils;
  */
 @Component
 public class PathPatternMatcher {
+
+    // Canonical paths encode reserved characters and UTF-8. A '?' still consumes one decoded character.
+    private static final String ONE_SEGMENT_CHARACTER =
+        "(?:%(?:C[2-F]|D[0-9A-F])%[89AB][0-9A-F]"
+            + "|%E[0-9A-F](?:%[89AB][0-9A-F]){2}"
+            + "|%F[0-4](?:%[89AB][0-9A-F]){3}|%[0-7][0-9A-F]|[^/%])";
+    private static final String ANY_PATH_CHARACTERS = "(?:/|" + ONE_SEGMENT_CHARACTER + ")*";
 
     public record PathPatternMatch(String pattern, int specificity) {
     }
@@ -57,25 +67,29 @@ public class PathPatternMatcher {
         if (!containsWildcard(pattern)) {
             return "^" + Pattern.quote(pattern) + "(?:/.*)?$";
         }
-        if (pattern.endsWith("/**")) {
-            var prefix = pattern.substring(0, pattern.length() - 3);
-            return "^" + Pattern.quote(prefix) + "(?:/.*)?$";
-        }
+        var includeDescendants = pattern.endsWith("/**");
+        var wildcardPattern = includeDescendants ? pattern.substring(0, pattern.length() - 3) : pattern;
         var regex = new StringBuilder("^");
-        for (var i = 0; i < pattern.length(); i++) {
-            char current = pattern.charAt(i);
+        for (var i = 0; i < wildcardPattern.length(); i++) {
+            char current = wildcardPattern.charAt(i);
             if (current == '*') {
-                boolean doubleStar = i + 1 < pattern.length() && pattern.charAt(i + 1) == '*';
+                boolean doubleStar = i + 1 < wildcardPattern.length() && wildcardPattern.charAt(i + 1) == '*';
                 if (doubleStar) {
-                    regex.append(".*");
-                    i++;
+                    if (i > 0 && wildcardPattern.charAt(i - 1) == '/'
+                        && i + 2 < wildcardPattern.length() && wildcardPattern.charAt(i + 2) == '/') {
+                        regex.append("(?:").append(ANY_PATH_CHARACTERS).append("/)?");
+                        i += 2;
+                    } else {
+                        regex.append(ANY_PATH_CHARACTERS);
+                        i++;
+                    }
                 } else {
-                    regex.append("[^/]*");
+                    regex.append(ONE_SEGMENT_CHARACTER).append('*');
                 }
                 continue;
             }
             if (current == '?') {
-                regex.append("[^/]");
+                regex.append(ONE_SEGMENT_CHARACTER);
                 continue;
             }
             if ("\\.[]{}()+-^$|".indexOf(current) >= 0) {
@@ -83,17 +97,45 @@ public class PathPatternMatcher {
             }
             regex.append(current);
         }
-        regex.append("$");
+        regex.append(includeDescendants ? "(?:/.*)?$" : "$");
         return regex.toString();
     }
 
     public static String normalizePattern(String pattern) {
-        return normalizeRouteValue(pattern);
+        var result = new StringBuilder();
+        for (var element : PathContainer.parsePath(normalizeRouteValue(pattern)).elements()) {
+            if (element instanceof PathContainer.PathSegment segment) {
+                var raw = segment.value().split(";", 2)[0];
+                var literalStart = 0;
+                for (var index = 0; index < raw.length(); index++) {
+                    if (raw.charAt(index) == '*' || raw.charAt(index) == '?') {
+                        result.append(encodeSegment(UriUtils.decode(raw.substring(literalStart, index),
+                            StandardCharsets.UTF_8)));
+                        result.append(raw.charAt(index));
+                        literalStart = index + 1;
+                    }
+                }
+                result.append(encodeSegment(UriUtils.decode(raw.substring(literalStart), StandardCharsets.UTF_8)));
+            } else {
+                result.append(element.value());
+            }
+        }
+        return normalizeRouteValue(result.toString());
     }
 
     public static String normalizePath(String path) {
-        var normalized = normalizeRouteValue(stripQueryAndFragment(extractPath(path)));
-        return normalized;
+        var rawPath = normalizeRouteValue(stripQueryAndFragment(extractPath(path)));
+        var result = new StringBuilder();
+        for (var element : PathContainer.parsePath(rawPath).elements()) {
+            result.append(element instanceof PathContainer.PathSegment segment
+                ? encodeSegment(segment.valueToMatch()) : element.value());
+        }
+        return normalizeRouteValue(result.toString());
+    }
+
+    private static String encodeSegment(String segment) {
+        // Keep encoded '/' inside its segment and preserve literal '*', ';', '?' across repeated normalization.
+        return UriUtils.encodePathSegment(segment, StandardCharsets.UTF_8).replace("*", "%2A").replace(";", "%3B");
     }
 
     private static String normalizeRouteValue(String value) {

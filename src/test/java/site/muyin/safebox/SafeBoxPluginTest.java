@@ -47,6 +47,6 @@ class SafeBoxPluginTest {
     void stopShouldUnregisterSafeBoxRuleScheme() {
         plugin.stop();
 
-        verify(schemeManager).unregister(any(Scheme.class));
+        verify(schemeManager, org.mockito.Mockito.times(2)).unregister(any(Scheme.class));
     }
 }

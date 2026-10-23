@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
@@ -24,14 +25,16 @@ import run.halo.app.extension.MetadataUtil;
 import run.halo.app.extension.PageRequest;
 import run.halo.app.extension.ReactiveExtensionClient;
 import run.halo.app.extension.Unstructured;
+import run.halo.app.plugin.ReactiveSettingFetcher;
 import site.muyin.safebox.constant.SafeBoxConstants;
 import site.muyin.safebox.model.SafeBoxRuleMatchPreview;
 import site.muyin.safebox.model.SafeBoxRuleRequest;
 import site.muyin.safebox.model.SafeBoxRuleTargetType;
+import site.muyin.safebox.model.SafeBoxSetting;
 import site.muyin.safebox.query.SafeBoxRuleQuery;
 import site.muyin.safebox.scheme.SafeBoxRule;
+import site.muyin.safebox.service.SafeBoxCredentialService;
 import site.muyin.safebox.service.SafeBoxRuleService;
-import site.muyin.safebox.util.PasswordHash;
 import site.muyin.safebox.util.PathPatternMatcher;
 import site.muyin.safebox.util.SafeBoxProtectedPaths;
 
@@ -52,13 +55,16 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
 
     private final ReactiveExtensionClient client;
     private final PathPatternMatcher pathPatternMatcher;
+    private final ReactiveSettingFetcher settingFetcher;
+    private final SafeBoxCredentialService credentials;
     private final ObjectMapper objectMapper = Unstructured.OBJECT_MAPPER;
 
     @Override
     public Mono<SafeBoxRule> create(SafeBoxRuleRequest request) {
-        return Mono.fromCallable(() -> buildCreateRule(request))
+        return Mono.defer(() -> resolveDefaultTtlSeconds(request, null)
+                .map(defaultTtl -> buildCreateRule(request, defaultTtl)))
             .flatMap(rule -> rejectDuplicatedExactPath(rule).thenReturn(rule))
-            .flatMap(this::createWithReactive);
+            .flatMap(rule -> credentials.persist(rule, request.getPassword(), this::createWithReactive));
     }
 
     @Override
@@ -70,8 +76,11 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "规则资源名不能为空"));
         }
         return getByName(request.getName())
-            .flatMap(oldRule -> Mono.fromCallable(() -> buildUpdateRule(request, oldRule)))
-            .flatMap(this::updateWithReactive);
+            .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "规则不存在")))
+            .flatMap(oldRule -> resolveDefaultTtlSeconds(request, oldRule)
+                .map(defaultTtl -> buildUpdateRule(request, oldRule, defaultTtl)))
+            .flatMap(rule -> rejectDuplicatedExactPath(rule).thenReturn(rule))
+            .flatMap(rule -> credentials.persist(rule, request.getPassword(), this::updateWithReactive));
     }
 
     @Override
@@ -82,6 +91,18 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
     @Override
     public Mono<SafeBoxRule> deleteByName(String name) {
         return getByName(name).flatMap(this::deleteWithReactive);
+    }
+
+    @Override
+    public Mono<SafeBoxRule> revokeAccess(String name) {
+        return getByName(name)
+            .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "规则不存在")))
+            .flatMap(rule -> {
+                var updated = objectMapper.convertValue(rule, SafeBoxRule.class);
+                updated.getSpec().setPasswordHash(rule.getSpec().getPasswordHash());
+                updated.getSpec().setAccessVersion(java.util.UUID.randomUUID().toString());
+                return credentials.persist(updated, null, this::updateWithReactive);
+            });
     }
 
     @Override
@@ -122,10 +143,11 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
     }
 
     @Override
-    public boolean verifyPassword(SafeBoxRule rule, String rawPassword) {
-        return rule != null
-            && rule.getSpec() != null
-            && PasswordHash.matches(rawPassword, rule.getSpec().getPasswordHash());
+    public Mono<Boolean> verifyPassword(SafeBoxRule rule, String rawPassword) {
+        if (rule == null || rule.getSpec() == null) {
+            return Mono.just(false);
+        }
+        return credentials.verify(rule, rawPassword);
     }
 
     public Optional<SafeBoxRule> selectBestMatchedRule(Collection<SafeBoxRule> rules, String path) {
@@ -174,9 +196,13 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
     }
 
     public SafeBoxRule buildCreateRule(SafeBoxRuleRequest request) {
+        return buildCreateRule(request, SafeBoxConstants.DEFAULT_TTL_SECONDS);
+    }
+
+    private SafeBoxRule buildCreateRule(SafeBoxRuleRequest request, long defaultTtlSeconds) {
         validateForCreate(request);
         var rule = new SafeBoxRule();
-        rule.setSpec(toSpec(request, null));
+        rule.setSpec(toSpec(request, null, defaultTtlSeconds));
         if (rule.getMetadata() == null) {
             rule.setMetadata(new Metadata());
         }
@@ -195,15 +221,20 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
     }
 
     public SafeBoxRule buildUpdateRule(SafeBoxRuleRequest request, SafeBoxRule oldRule) {
-        if (oldRule.getSpec() == null) {
-            oldRule.setSpec(new SafeBoxRule.Spec());
-        }
-        oldRule.setSpec(toSpec(request, oldRule.getSpec()));
-        oldRule.getSpec().setUpdateTime(now());
-        return oldRule;
+        return buildUpdateRule(request, oldRule, SafeBoxConstants.DEFAULT_TTL_SECONDS);
     }
 
-    private SafeBoxRule.Spec toSpec(SafeBoxRuleRequest request, SafeBoxRule.Spec oldSpec) {
+    private SafeBoxRule buildUpdateRule(SafeBoxRuleRequest request, SafeBoxRule oldRule, long defaultTtlSeconds) {
+        var updatedRule = objectMapper.convertValue(oldRule, SafeBoxRule.class);
+        if (updatedRule.getSpec() != null && oldRule.getSpec() != null) {
+            updatedRule.getSpec().setPasswordHash(oldRule.getSpec().getPasswordHash());
+        }
+        updatedRule.setSpec(toSpec(request, updatedRule.getSpec(), defaultTtlSeconds));
+        updatedRule.getSpec().setUpdateTime(now());
+        return updatedRule;
+    }
+
+    private SafeBoxRule.Spec toSpec(SafeBoxRuleRequest request, SafeBoxRule.Spec oldSpec, long defaultTtlSeconds) {
         var spec = oldSpec == null ? new SafeBoxRule.Spec() : oldSpec;
         updateText(request.getDisplayName(), spec::setDisplayName);
         updateNullable(request.getDescription(), spec::setDescription, oldSpec == null);
@@ -214,14 +245,12 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
         updateNullable(request.getEnabled(), spec::setEnabled, oldSpec == null);
         updateNullable(request.getPriority(), spec::setPriority, oldSpec == null);
         updateNullable(request.getTtlSeconds(), spec::setTtlSeconds, oldSpec == null);
-        if (StringUtils.hasText(request.getPassword())) {
-            spec.setPasswordHash(PasswordHash.create(request.getPassword()));
-        }
-        fillDefaults(spec);
+        fillDefaults(spec, defaultTtlSeconds);
+        validateSpec(spec);
         return spec;
     }
 
-    private void fillDefaults(SafeBoxRule.Spec spec) {
+    private void fillDefaults(SafeBoxRule.Spec spec, long defaultTtlSeconds) {
         if (spec.getEnabled() == null) {
             spec.setEnabled(true);
         }
@@ -231,9 +260,10 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
         if (spec.getPriority() == null) {
             spec.setPriority(0);
         }
-        if (spec.getTtlSeconds() == null || spec.getTtlSeconds() < 60) {
-            spec.setTtlSeconds(SafeBoxConstants.DEFAULT_TTL_SECONDS);
+        if (spec.getTtlSeconds() == null) {
+            spec.setTtlSeconds(defaultTtlSeconds);
         }
+        validateTtlSeconds(spec.getTtlSeconds());
         if ((spec.getPathPatterns() == null || spec.getPathPatterns().isEmpty())
             && SafeBoxRuleTargetType.SITE.equals(spec.getTargetType())) {
             spec.setPathPatterns(List.of("/**"));
@@ -243,6 +273,46 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
         }
         if (spec.getExcludePathPatterns() == null) {
             spec.setExcludePathPatterns(List.of());
+        }
+    }
+
+    private Mono<Long> resolveDefaultTtlSeconds(SafeBoxRuleRequest request, SafeBoxRule oldRule) {
+        if (request == null) {
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "规则不能为空"));
+        }
+        if (request.getTtlSeconds() != null
+            || (oldRule != null && oldRule.getSpec() != null && oldRule.getSpec().getTtlSeconds() != null)) {
+            return Mono.just(SafeBoxConstants.DEFAULT_TTL_SECONDS);
+        }
+        return settingFetcher.fetch(SafeBoxSetting.GROUP, SafeBoxSetting.class)
+            .defaultIfEmpty(SafeBoxSetting.defaults())
+            .map(setting -> setting.getDefaultTtlSeconds() == null
+                ? SafeBoxConstants.DEFAULT_TTL_SECONDS : setting.getDefaultTtlSeconds())
+            .doOnNext(SafeBoxRuleServiceImpl::validateTtlSeconds);
+    }
+
+    private static void validateTtlSeconds(long ttlSeconds) {
+        if (ttlSeconds < 60 || ttlSeconds > 604800) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "解锁有效期必须为 60 至 604800 秒");
+        }
+    }
+
+    private void validateSpec(SafeBoxRule.Spec spec) {
+        if (!StringUtils.hasText(spec.getDisplayName())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "规则名称不能为空");
+        }
+        if (spec.getPathPatterns().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "至少需要配置一个路径模式");
+        }
+        for (var pattern : spec.getPathPatterns()) {
+            var firstSegment = pattern.substring(1).split("/", 2)[0];
+            if (SafeBoxRuleTargetType.ATTACHMENT.equals(spec.getTargetType())
+                && !firstSegment.isEmpty() && !containsWildcard(firstSegment) && !"upload".equals(firstSegment)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "附件保护路径必须覆盖 /upload 下的资源");
+            }
+            if (SafeBoxProtectedPaths.isBuiltInExcludedPath(pathPatternMatcher, pattern)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "保护路径属于内置放行范围：" + pattern);
+            }
         }
     }
 
@@ -342,6 +412,9 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
     }
 
     private Mono<Void> rejectDuplicatedExactPath(SafeBoxRule rule) {
+        if (Boolean.FALSE.equals(rule.getSpec().getEnabled())) {
+            return Mono.empty();
+        }
         var exactPaths = exactProtectedPaths(rule);
         if (exactPaths.isEmpty()) {
             return Mono.empty();
@@ -349,7 +422,7 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
         return listEnabledRules()
             .flatMap(existingRules -> {
                 for (var path : exactPaths) {
-                    var exactRule = findExactPathRule(existingRules, targetType(rule), path);
+                    var exactRule = findExactPathRule(existingRules, rule, path);
                     if (exactRule.isPresent()) {
                         return Mono.error(duplicatedPath(path, exactRule.get()));
                     }
@@ -359,9 +432,10 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
     }
 
     private static Optional<SafeBoxRule> findExactPathRule(Collection<SafeBoxRule> rules,
-        SafeBoxRuleTargetType targetType, String path) {
+        SafeBoxRule candidate, String path) {
         return rules.stream()
-            .filter(rule -> targetType(rule).equals(targetType))
+            .filter(rule -> !Objects.equals(rule.getMetadata().getName(), candidate.getMetadata().getName()))
+            .filter(rule -> targetType(rule).equals(targetType(candidate)))
             .filter(rule -> exactProtectedPaths(rule).contains(path))
             .findFirst();
     }
@@ -407,9 +481,20 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
         }
         return pathPatterns.stream()
             .filter(StringUtils::hasText)
+            .peek(SafeBoxRuleServiceImpl::validatePathPattern)
             .map(PathPatternMatcher::normalizePattern)
             .distinct()
             .toList();
+    }
+
+    private static void validatePathPattern(String pattern) {
+        var normalized = pattern.trim();
+        if (normalized.contains("://") || normalized.indexOf('#') >= 0 || normalized.indexOf('\\') >= 0
+            || normalized.chars().anyMatch(character -> character < 32 || character == 127)
+            || java.util.Arrays.stream(normalized.split("/"))
+                .anyMatch(segment -> ".".equals(segment) || "..".equals(segment))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "路径模式必须为站内路径，不能包含 URL、片段或跳级路径");
+        }
     }
 
     private Mono<SafeBoxRule> createWithReactive(SafeBoxRule rule) {

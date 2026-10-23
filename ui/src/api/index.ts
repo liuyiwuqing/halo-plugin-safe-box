@@ -1,8 +1,10 @@
 import { axiosInstance } from '@halo-dev/api-client'
 import {
   ConsoleSafeboxMuyinSiteV1alpha1SafeBoxApi,
+  type Match as GeneratedSafeBoxRuleMatchPreviewItem,
   type SafeBoxRule as GeneratedSafeBoxRule,
   type SafeBoxRuleList,
+  type SafeBoxRuleMatchPreview as GeneratedSafeBoxRuleMatchPreview,
   type SafeBoxRuleRequest as GeneratedSafeBoxRuleRequest,
 } from './generated'
 
@@ -41,23 +43,14 @@ export interface SafeBoxRuleListParams {
   sort?: string[]
 }
 
-export interface SafeBoxRuleMatchPreviewItem {
-  rank?: number
-  finalHit?: boolean
-  ruleName?: string
-  displayName?: string
-  description?: string
+export type SafeBoxRuleMatchPreviewItem = Omit<
+  GeneratedSafeBoxRuleMatchPreviewItem,
+  'targetType'
+> & {
   targetType?: SafeBoxRuleTargetType
-  matchedPattern?: string
-  sourcePath?: string
-  priority?: number
-  specificity?: number
 }
 
-export interface SafeBoxRuleMatchPreview {
-  input?: string
-  normalizedPath?: string
-  matched?: boolean
+export type SafeBoxRuleMatchPreview = Omit<GeneratedSafeBoxRuleMatchPreview, 'matches'> & {
   matches?: SafeBoxRuleMatchPreviewItem[]
 }
 
@@ -93,14 +86,9 @@ export async function deleteSafeBoxRule(name: string) {
 }
 
 export async function previewSafeBoxRuleMatch(path: string, targetType?: SafeBoxRuleTargetType | '') {
-  const { data } = await axiosInstance.get<SafeBoxRuleMatchPreview>(
-    '/apis/console.safebox.muyin.site/v1alpha1/rules/match-preview',
-    {
-      params: {
-        path,
-        targetType: targetType || undefined,
-      },
-    },
-  )
-  return data
+  const { data } = await safeBoxRuleApi.safeboxRuleMatchPreview({
+    path,
+    targetType: targetType || undefined,
+  })
+  return data as SafeBoxRuleMatchPreview
 }

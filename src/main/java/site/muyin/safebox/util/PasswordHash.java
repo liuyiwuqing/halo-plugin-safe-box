@@ -14,7 +14,8 @@ import org.springframework.util.StringUtils;
  */
 public final class PasswordHash {
 
-    private static final String PREFIX = "sha256";
+    private static final String PREFIX = "pbkdf2-sha256";
+    private static final int ITERATIONS = 600_000;
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -28,7 +29,7 @@ public final class PasswordHash {
         var salt = new byte[16];
         RANDOM.nextBytes(salt);
         var saltHex = HexFormat.of().formatHex(salt);
-        return PREFIX + "$" + saltHex + "$" + digest(saltHex, rawPassword);
+        return PREFIX + "$" + ITERATIONS + "$" + saltHex + "$" + derive(rawPassword, salt, ITERATIONS);
     }
 
     public static boolean matches(String rawPassword, String storedHash) {
@@ -36,14 +37,30 @@ public final class PasswordHash {
             return false;
         }
         var parts = storedHash.split("\\$");
-        if (parts.length != 3 || !PREFIX.equals(parts[0])) {
-            return false;
+        if (parts.length == 4 && PREFIX.equals(parts[0])) {
+            try {
+                var iterations = Integer.parseInt(parts[1]);
+                if (iterations < 100_000 || iterations > 1_000_000 || parts[2].length() != 32) { return false; }
+                return MessageDigest.isEqual(derive(rawPassword, HexFormat.of().parseHex(parts[2]), iterations)
+                    .getBytes(StandardCharsets.US_ASCII), parts[3].getBytes(StandardCharsets.US_ASCII));
+            } catch (IllegalArgumentException ex) { return false; }
         }
+        if (parts.length != 3 || !"sha256".equals(parts[0])) { return false; }
         var expected = digest(parts[1], rawPassword);
         return MessageDigest.isEqual(
             expected.getBytes(StandardCharsets.UTF_8),
             parts[2].getBytes(StandardCharsets.UTF_8)
         );
+    }
+
+    private static String derive(String password, byte[] salt, int iterations) {
+        var spec = new javax.crypto.spec.PBEKeySpec(password.toCharArray(), salt, iterations, 256);
+        try {
+            return HexFormat.of().formatHex(javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(spec).getEncoded());
+        } catch (java.security.GeneralSecurityException ex) {
+            throw new IllegalStateException("PBKDF2 unavailable", ex);
+        } finally { spec.clearPassword(); }
     }
 
     private static String digest(String saltHex, String rawPassword) {

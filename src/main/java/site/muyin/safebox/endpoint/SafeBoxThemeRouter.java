@@ -20,7 +20,9 @@ import static site.muyin.safebox.constant.SafeBoxConstants.PUBLIC_UNLOCK_PAGE_PA
 public class SafeBoxThemeRouter {
 
     @Bean
-    RouterFunction<ServerResponse> safeBoxThemeRouterFunction(SafeBoxUnlockPageRoutes safeBoxUnlockPageRoutes) {
-        return RouterFunctions.route(GET(PUBLIC_UNLOCK_PAGE_PATH), safeBoxUnlockPageRoutes::render);
+    RouterFunction<ServerResponse> safeBoxThemeRouterFunction(SafeBoxUnlockPageRoutes safeBoxUnlockPageRoutes,
+        site.muyin.safebox.endpoint.routes.SafeBoxGrantPageRoutes grantPages) {
+        return RouterFunctions.route(GET(PUBLIC_UNLOCK_PAGE_PATH), safeBoxUnlockPageRoutes::render)
+            .andRoute(GET("/safebox/share/{name}"), grantPages::render);
     }
 }

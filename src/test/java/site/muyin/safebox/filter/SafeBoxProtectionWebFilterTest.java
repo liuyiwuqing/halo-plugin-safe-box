@@ -1,6 +1,7 @@
 package site.muyin.safebox.filter;
 
 import java.nio.charset.StandardCharsets;
+import java.net.URLDecoder;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
@@ -111,8 +112,8 @@ class SafeBoxProtectionWebFilterTest {
         var filter = new SafeBoxProtectionWebFilter(
             settingFetcher,
             ruleService,
-            new SafeBoxTokenService(),
-            new PathPatternMatcher()
+            new SafeBoxTokenService(Mockito.mock(site.muyin.safebox.service.SafeBoxCredentialService.class)),
+            new PathPatternMatcher(), Mockito.mock(site.muyin.safebox.service.SafeBoxGrantService.class)
         );
         var rule = rule("private-page", SafeBoxRuleTargetType.ROUTE, "/private-page");
         var exchange = MockServerWebExchange.from(MockServerHttpRequest
@@ -141,13 +142,33 @@ class SafeBoxProtectionWebFilterTest {
         assertThat(exchange.getResponse().getBodyAsString().block()).isEmpty();
     }
 
+    @Test
+    void protectedRequestShouldMatchOnlyPathAndPreserveReturnQuery() {
+        var settingFetcher = Mockito.mock(ReactiveSettingFetcher.class);
+        var ruleService = Mockito.mock(SafeBoxRuleService.class);
+        Mockito.when(settingFetcher.fetch(SafeBoxSetting.GROUP, SafeBoxSetting.class))
+            .thenReturn(Mono.just(SafeBoxSetting.defaults()));
+        Mockito.when(ruleService.findMatchedRule("/private-page"))
+            .thenReturn(Mono.just(rule("private-page", SafeBoxRuleTargetType.ROUTE, "/private-page")));
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest
+            .get("/private-page?page=2&q=a+b&download=1").build());
+
+        filter(settingFetcher, ruleService).filter(exchange, next -> Mono.error(new AssertionError("未解锁")))
+            .block();
+
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.SEE_OTHER);
+        var query = exchange.getResponse().getHeaders().getLocation().getRawQuery();
+        assertThat(URLDecoder.decode(query.substring("path=".length()), StandardCharsets.UTF_8))
+            .isEqualTo("/private-page?page=2&q=a+b&download=1");
+    }
+
     private static SafeBoxProtectionWebFilter filter(ReactiveSettingFetcher settingFetcher,
         SafeBoxRuleService ruleService) {
         return new SafeBoxProtectionWebFilter(
             settingFetcher,
             ruleService,
             Mockito.mock(SafeBoxTokenService.class),
-            new PathPatternMatcher()
+            new PathPatternMatcher(), Mockito.mock(site.muyin.safebox.service.SafeBoxGrantService.class)
         );
     }
 

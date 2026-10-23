@@ -58,8 +58,15 @@ public class SafeBoxRule extends AbstractExtension {
         @Schema(description = "排除路径，命中后不要求保险箱校验")
         private List<String> excludePathPatterns;
 
-        @Schema(description = "密码哈希，格式为 sha256$salt$hash")
+        @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+        @Schema(description = "仅用于读取旧规则的密码哈希", implementation = String.class, accessMode = Schema.AccessMode.WRITE_ONLY)
         private String passwordHash;
+
+        @Schema(description = "凭据 Secret 名称")
+        private String credentialSecretName;
+
+        @Schema(description = "访问授权版本，撤销时更新")
+        private String accessVersion;
 
         @Schema(description = "优先级，数字越大越先匹配")
         private Integer priority;

@@ -4,8 +4,8 @@ metadata:
   name: PluginSafeBox
 spec:
   enabled: true
-  requires: ">=2.25.0"
-  version: "1.0.0"
+  requires: ">=2.27.0"
+  version: "1.1.0"
   author:
     name: Lywq
     website: https://blog.muyin.site
