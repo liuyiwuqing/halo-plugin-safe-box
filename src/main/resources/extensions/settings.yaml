@@ -22,3 +22,54 @@ spec:
           value: 3600
           validation: "required|min:60|max:604800"
           help: 单条规则未设置有效期时使用该值。
+    - group: skipAuth
+      label: 跳过校验设置
+      formSchema:
+        - $formkit: switch
+          name: permissionMode
+          id: permissionMode
+          key: permissionMode
+          label: 角色权限
+          value: false
+          help: 开启后，拥有「跳过保险箱密码校验」权限的已登录用户无需输入密码（超级管理员默认拥有）。
+        - $formkit: switch
+          name: roleMode
+          id: roleMode
+          key: roleMode
+          label: 角色
+          value: false
+          help: 开启后，仅下列选定角色的已登录用户无需输入密码。
+        - $formkit: roleSelect
+          name: roles
+          id: roles
+          key: roles
+          label: 跳过校验的角色
+          if: "$get(roleMode).value === true"
+          multiple: true
+          clearable: true
+          help: 可多选，拥有其中任一角色的已登录用户无需输入密码。
+    - group: urlPwd
+      label: URL 密码设置
+      formSchema:
+        - $formkit: switch
+          name: enabled
+          id: enabled
+          key: enabled
+          label: 启用 URL 密码模式
+          value: false
+          help: 开启后，可在受保护资源 URL 上携带密码参数自动解锁。
+        - $formkit: text
+          name: urlPwdParam
+          id: urlPwdParam
+          key: urlPwdParam
+          label: URL 密码参数名
+          value: pwd
+          validation: "required|length:1,32|matches:/^[A-Za-z0-9_-]+$/"
+          help: URL 密码模式使用的查询参数名，默认 pwd，仅支持字母、数字、-、_。
+        - $formkit: safeboxSignatureKey
+          name: signatureKey
+          id: signatureKey
+          key: signatureKey
+          label: 签名密钥
+          validation: "required"
+          help: 用于签名链接凭据的密钥，必填。可点击「随机生成」或手动填写；修改密钥会使此前生成的链接全部失效。

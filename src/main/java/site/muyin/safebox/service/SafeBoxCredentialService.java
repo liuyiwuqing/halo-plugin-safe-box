@@ -125,6 +125,11 @@ public class SafeBoxCredentialService {
         return material(rule).map(secret -> value(secret, "signingKey"));
     }
 
+    /** 读取规则当前的密码哈希，用于校验凭据绑定型令牌（如永久链接）。 */
+    public Mono<String> passwordHash(SafeBoxRule rule) {
+        return material(rule).map(secret -> value(secret, "passwordHash"));
+    }
+
     private Mono<Secret> material(SafeBoxRule rule) {
         return Mono.defer(() -> {
             var reference = rule.getSpec().getCredentialSecretName();

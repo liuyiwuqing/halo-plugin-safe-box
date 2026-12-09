@@ -3,7 +3,7 @@ import { computed, onScopeDispose, ref } from 'vue'
 import { Dialog, Toast, VButton, VModal } from '@halo-dev/components'
 import type { SafeBoxRule } from '../../api'
 import type { SafeBoxGrant, SafeBoxGrantCreated } from '../../api/generated'
-import { createGrant, listGrants, revokeGrant, revokeRuleAccess } from '../../api/grants'
+import { createGrant, deleteGrant, listGrants, revokeGrant, revokeRuleAccess } from '../../api/grants'
 
 const props = defineProps<{ rule: SafeBoxRule }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -12,8 +12,11 @@ const loading = ref(false)
 const saving = ref(false)
 const revokingName = ref('')
 const revokingAll = ref(false)
+const deletingName = ref('')
 const error = ref('')
-const busy = computed(() => saving.value || !!revokingName.value || revokingAll.value)
+const busy = computed(
+  () => saving.value || !!revokingName.value || revokingAll.value || !!deletingName.value,
+)
 const grants = ref<SafeBoxGrant[]>([])
 const page = ref(1)
 const totalPages = ref(1)
@@ -36,7 +39,8 @@ async function load() {
   try {
     const result = await listGrants(ruleName.value, page.value)
     if (requestId !== listRequestId) return
-    grants.value = result.items || []
+    // Halo 删除是异步的，删除中的记录仍会被列表返回，这里直接过滤掉。
+    grants.value = (result.items || []).filter((item) => !item.metadata?.deletionTimestamp)
     totalPages.value = result.totalPages || 1
   } catch {
     if (requestId === listRequestId) error.value = '加载授权失败，请重试。'
@@ -118,6 +122,33 @@ function revoke(grant: SafeBoxGrant) {
         Toast.error(errorMessage(cause, '撤销失败'))
       } finally {
         revokingName.value = ''
+      }
+    },
+  })
+}
+
+function remove(grant: SafeBoxGrant) {
+  if (busy.value) return
+  Dialog.warning({
+    title: '删除这条授权记录？',
+    description: '记录将被永久移除，已撤销的授权不会恢复。',
+    confirmText: '删除',
+    cancelText: '取消',
+    showCancel: true,
+    confirmType: 'danger',
+    onConfirm: async () => {
+      if (busy.value || !visible.value) return
+      deletingName.value = grant.metadata.name
+      try {
+        await deleteGrant(grant.metadata.name)
+        grants.value = grants.value.filter((item) => item.metadata.name !== grant.metadata.name)
+        if (created.value?.grant?.metadata.name === grant.metadata.name) created.value = undefined
+        await load()
+        Toast.success('授权记录已删除')
+      } catch (cause) {
+        Toast.error(errorMessage(cause, '删除失败'))
+      } finally {
+        deletingName.value = ''
       }
     },
   })
@@ -303,17 +334,27 @@ onScopeDispose(() => {
               </div>
             </div>
             <div
-              v-if="status(grant) === '有效'"
+              v-if="status(grant) === '有效' || status(grant) === '已撤销'"
               v-permission="['plugin:safebox:rule:manage']"
               class="safebox-access__grant-action"
             >
               <VButton
+                v-if="status(grant) === '有效'"
                 size="sm"
                 type="danger"
                 :disabled="busy"
                 :loading="revokingName === grant.metadata.name"
                 @click="revoke(grant)"
                 >撤销</VButton
+              >
+              <VButton
+                v-else
+                size="sm"
+                type="secondary"
+                :disabled="busy"
+                :loading="deletingName === grant.metadata.name"
+                @click="remove(grant)"
+                >删除</VButton
               >
             </div>
           </li>

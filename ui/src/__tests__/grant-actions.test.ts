@@ -5,6 +5,7 @@ import SafeBoxRuleAccessActions from '../views/console/SafeBoxRuleAccessActions.
 
 const api = vi.hoisted(() => ({
   createGrant: vi.fn(),
+  deleteGrant: vi.fn(),
   listGrants: vi.fn(),
   revokeGrant: vi.fn(),
   revokeRuleAccess: vi.fn(),
@@ -131,6 +132,46 @@ describe('share and access-code management', () => {
     expect(wrapper.text()).toContain('已撤销')
     expect(wrapper.find('[data-modal]').exists()).toBe(true)
     expect(wrapper.emitted('changed')).toBeUndefined()
+  })
+
+  it('deletes a revoked grant after confirmation and keeps the list open', async () => {
+    api.listGrants.mockResolvedValue({
+      items: [{ ...grant, spec: { ...grant.spec, revoked: true } }],
+      totalPages: 1,
+    })
+    const wrapper = await open()
+    await button(wrapper, '删除').trigger('click')
+    expect(api.deleteGrant).not.toHaveBeenCalled()
+    api.listGrants.mockResolvedValue({
+      items: [
+        {
+          ...grant,
+          metadata: { ...grant.metadata, deletionTimestamp: '2026-01-01T00:00:00Z' },
+          spec: { ...grant.spec, revoked: true },
+        },
+      ],
+      totalPages: 1,
+    })
+    await dialogs.warning.mock.calls[0]![0].onConfirm()
+    await flushPromises()
+    expect(api.deleteGrant).toHaveBeenCalledWith('grant-1')
+    expect(wrapper.text()).toContain('暂无分享或访问码授权')
+    expect(wrapper.find('[data-modal]').exists()).toBe(true)
+  })
+
+  it('hides grants that Halo has marked as deleting', async () => {
+    api.listGrants.mockResolvedValue({
+      items: [
+        {
+          ...grant,
+          metadata: { ...grant.metadata, deletionTimestamp: '2026-01-01T00:00:00Z' },
+        },
+      ],
+      totalPages: 1,
+    })
+    const wrapper = await open()
+    expect(wrapper.text()).toContain('暂无分享或访问码授权')
+    expect(wrapper.text()).not.toContain('/upload/report.pdf')
   })
 
   it('loads the requested page and can return to the previous page', async () => {

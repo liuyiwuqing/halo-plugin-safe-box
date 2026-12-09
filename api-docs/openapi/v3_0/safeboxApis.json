@@ -1000,7 +1000,7 @@
           },
           "targetType" : {
             "type" : "string",
-            "description" : "保护对象类型，缺省时按 ATTACHMENT 兼容旧规则",
+            "description" : "保护对象类型，缺省为 ATTACHMENT",
             "enum" : [ "ATTACHMENT", "ROUTE", "SITE" ]
           },
           "ttlSeconds" : {
@@ -1068,7 +1068,7 @@
           },
           "targetType" : {
             "type" : "string",
-            "description" : "保护对象类型，缺省时按 ATTACHMENT 兼容旧规则",
+            "description" : "保护对象类型，缺省为 ATTACHMENT",
             "enum" : [ "ATTACHMENT", "ROUTE", "SITE" ]
           },
           "ttlSeconds" : {

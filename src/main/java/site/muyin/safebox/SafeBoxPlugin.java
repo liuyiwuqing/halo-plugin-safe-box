@@ -1,5 +1,6 @@
 package site.muyin.safebox;
 
+import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import run.halo.app.extension.Scheme;
@@ -9,6 +10,7 @@ import run.halo.app.plugin.BasePlugin;
 import run.halo.app.plugin.PluginContext;
 import site.muyin.safebox.model.SafeBoxRuleTargetType;
 import site.muyin.safebox.scheme.SafeBoxRule;
+import site.muyin.safebox.service.SafeBoxUrlPwdService;
 
 /**
  * 保险箱插件入口。
@@ -22,13 +24,19 @@ public class SafeBoxPlugin extends BasePlugin {
 
     private final SchemeManager schemeManager;
 
-    public SafeBoxPlugin(PluginContext pluginContext, SchemeManager schemeManager) {
+    private final SafeBoxUrlPwdService urlPwdService;
+
+    public SafeBoxPlugin(PluginContext pluginContext, SchemeManager schemeManager,
+        SafeBoxUrlPwdService urlPwdService) {
         super(pluginContext);
         this.schemeManager = schemeManager;
+        this.urlPwdService = urlPwdService;
     }
 
     @Override
     public void start() {
+        // 签名密钥需在首次启动时生成并写入插件配置；失败则直接阻止插件启动。
+        urlPwdService.initialize().block(Duration.ofSeconds(10));
         schemeManager.register(SafeBoxRule.class, indexSpecs -> {
             indexSpecs.add(IndexSpecs.<SafeBoxRule, String>single("spec.displayName", String.class)
                 .indexFunc(rule -> rule.getSpec() == null ? null : rule.getSpec().getDisplayName()));

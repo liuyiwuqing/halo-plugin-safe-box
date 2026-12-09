@@ -18,3 +18,9 @@ export async function revokeGrant(name: string) {
 export async function revokeRuleAccess(name: string) {
   return (await api.safeboxRuleRevokeAccess({ name })).data
 }
+
+export async function deleteGrant(name: string) {
+  await axiosInstance.delete(
+    `/apis/console.safebox.muyin.site/v1alpha1/grants/${encodeURIComponent(name)}/delete`,
+  )
+}

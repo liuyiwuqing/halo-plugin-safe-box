@@ -54,4 +54,26 @@ class SafeBoxUrlsTest {
         assertThat(SafeBoxUrls.protectedLocation("//evil.example/private?q=1").toString())
             .isEqualTo("/private?q=1");
     }
+
+    @Test
+    void absoluteUrlShouldPrependRequestSchemeAndHost() {
+        assertThat(SafeBoxUrls.absoluteUrl(
+            java.net.URI.create("https://example.com:8443/console"), "/private?pwd=token"))
+            .isEqualTo("https://example.com:8443/private?pwd=token");
+        assertThat(SafeBoxUrls.absoluteUrl(
+            java.net.URI.create("http://localhost:8091/console"), "private?pwd=token"))
+            .isEqualTo("http://localhost:8091/private?pwd=token");
+    }
+
+    @Test
+    void stripQueryParamShouldRemoveOnlyMatchingKey() {
+        assertThat(SafeBoxUrls.stripQueryParam("/private", "pwd=secret&page=2&pwd=other", "pwd"))
+            .isEqualTo("/private?page=2");
+        assertThat(SafeBoxUrls.stripQueryParam("/private", "p%77d=secret&page=2", "pwd"))
+            .isEqualTo("/private?page=2");
+        assertThat(SafeBoxUrls.stripQueryParam("/private", null, "pwd"))
+            .isEqualTo("/private");
+        assertThat(SafeBoxUrls.stripQueryParam("/private", "pwd=secret", "pwd"))
+            .isEqualTo("/private");
+    }
 }

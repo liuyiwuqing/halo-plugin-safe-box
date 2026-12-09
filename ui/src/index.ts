@@ -1,10 +1,17 @@
 import { definePlugin } from '@halo-dev/ui-shared'
 import { IconLockPasswordLine } from '@halo-dev/components'
+import { createInput } from '@formkit/vue'
 import { markRaw } from 'vue'
 import SafeBoxRuleConsole from './views/console/SafeBoxRuleConsole.vue'
+import SignatureKeyInput from './formkit/SignatureKeyInput.vue'
 import { createAttachmentSafeBoxRuleOperationItems } from './extension-points/attachment-safe-box-rule'
 
 export default definePlugin({
+  formkit: {
+    inputs: {
+      safeboxSignatureKey: createInput(SignatureKeyInput, { type: 'input' }),
+    },
+  },
   components: {},
   routes: [
     {

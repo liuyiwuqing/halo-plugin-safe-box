@@ -21,6 +21,7 @@ rules:
   - nonResourceURLs:
       - /apis/console.safebox.muyin.site/v1alpha1/rules/match-preview
       - /apis/console.safebox.muyin.site/v1alpha1/grants/list
+      - /apis/console.safebox.muyin.site/v1alpha1/url-pwd/config
     verbs:
       - get
 ---
@@ -56,6 +57,7 @@ rules:
       - /apis/console.safebox.muyin.site/v1alpha1/rules/create
       - /apis/console.safebox.muyin.site/v1alpha1/rules/update
       - /apis/console.safebox.muyin.site/v1alpha1/grants/create
+      - /apis/console.safebox.muyin.site/v1alpha1/url-pwd
     verbs:
       - create
       - update
@@ -84,3 +86,18 @@ rules:
       - /apis/public.safebox.muyin.site/v1alpha1/grants/code/exchange
     verbs:
       - create
+---
+# 跳过密码校验的授权点。不配置任何 aggregate 标签：超级管理员的 ui-permissions 为 ["*"]，
+# 因此默认只有超级管理员拥有该权限；其他角色需要由站点管理员在角色管理中显式分配。
+apiVersion: v1alpha1
+kind: Role
+metadata:
+  name: rt-console.safebox.muyin.site-skip-verify
+  labels:
+    halo.run/role-template: "true"
+  annotations:
+    rbac.authorization.halo.run/ui-permissions: |
+      ["plugin:safebox:skip-password-verify"]
+    rbac.authorization.halo.run/display-name: "跳过保险箱密码校验"
+    rbac.authorization.halo.run/module: "保险箱"
+rules: []

@@ -79,7 +79,7 @@ export interface SafeBoxRuleSpec {
    */
   priority?: number
   /**
-   * 保护对象类型，缺省时按 ATTACHMENT 兼容旧规则
+   * 保护对象类型，缺省为 ATTACHMENT
    * @type {string}
    * @memberof SafeBoxRuleSpec
    */

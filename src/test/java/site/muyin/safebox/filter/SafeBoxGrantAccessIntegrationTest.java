@@ -30,10 +30,15 @@ import site.muyin.safebox.model.SafeBoxGrantType;
 import site.muyin.safebox.model.SafeBoxRuleRequest;
 import site.muyin.safebox.model.SafeBoxRuleTargetType;
 import site.muyin.safebox.model.SafeBoxSetting;
+import site.muyin.safebox.model.SafeBoxSkipAuthSetting;
+import site.muyin.safebox.model.SafeBoxUrlPwdSetting;
 import site.muyin.safebox.scheme.SafeBoxGrant;
 import site.muyin.safebox.scheme.SafeBoxRule;
 import site.muyin.safebox.service.SafeBoxAttemptLimiter;
 import site.muyin.safebox.service.SafeBoxCredentialService;
+import site.muyin.safebox.service.SafeBoxSkipVerifyService;
+import site.muyin.safebox.service.SafeBoxUrlPwdService;
+import run.halo.app.core.user.service.RoleService;
 import site.muyin.safebox.service.impl.SafeBoxGrantServiceImpl;
 import site.muyin.safebox.service.impl.SafeBoxRuleServiceImpl;
 import site.muyin.safebox.util.PathPatternMatcher;
@@ -105,6 +110,10 @@ class SafeBoxGrantAccessIntegrationTest {
                 .map(this::copyRule));
         var settings = mock(ReactiveSettingFetcher.class);
         when(settings.fetch(SafeBoxSetting.GROUP, SafeBoxSetting.class)).thenReturn(Mono.just(SafeBoxSetting.defaults()));
+        when(settings.fetch(SafeBoxSkipAuthSetting.GROUP, SafeBoxSkipAuthSetting.class))
+            .thenReturn(Mono.just(SafeBoxSkipAuthSetting.defaults()));
+        when(settings.fetch(SafeBoxUrlPwdSetting.GROUP, SafeBoxUrlPwdSetting.class))
+            .thenReturn(Mono.just(SafeBoxUrlPwdSetting.defaults()));
         var matcher = new PathPatternMatcher();
         var credentials = new SafeBoxCredentialService(client);
         rules = new SafeBoxRuleServiceImpl(client, matcher, settings, credentials);
@@ -124,7 +133,8 @@ class SafeBoxGrantAccessIntegrationTest {
             .POST("/private/{file}", request -> ServerResponse.ok().bodyValue("private mutation"))
             .build();
         web = WebTestClient.bindToRouterFunction(router)
-            .webFilter(new SafeBoxProtectionWebFilter(settings, rules, tokens, matcher, grants))
+            .webFilter(new SafeBoxProtectionWebFilter(settings, rules, tokens, matcher, grants,
+                new SafeBoxSkipVerifyService(mock(RoleService.class)), mock(SafeBoxUrlPwdService.class), limiter))
             .configureClient().responseTimeout(Duration.ofSeconds(15)).build();
     }
 

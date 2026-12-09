@@ -46,6 +46,17 @@ class SafeBoxGrantRoutesTest {
     }
 
     @Test
+    void deleteShouldForwardTheSpecificGrantName() {
+        var service = mock(SafeBoxGrantService.class);
+        when(service.delete("grant-name")).thenReturn(Mono.empty());
+        var client = WebTestClient.bindToRouterFunction(new SafeBoxGrantRoutes(service).consoleRoutes()).build();
+
+        client.delete().uri("/grant-name/delete").exchange().expectStatus().isNoContent();
+
+        verify(service).delete("grant-name");
+    }
+
+    @Test
     void missingCreateBodyShouldReturnBadRequest() {
         var client = WebTestClient.bindToRouterFunction(new SafeBoxGrantRoutes(mock(SafeBoxGrantService.class))
             .consoleRoutes()).build();

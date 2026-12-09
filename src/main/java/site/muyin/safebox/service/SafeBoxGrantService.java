@@ -15,6 +15,8 @@ public interface SafeBoxGrantService {
 
     Mono<SafeBoxGrant> revoke(String name);
 
+    Mono<Void> delete(String name);
+
     Mono<SafeBoxGrantExchange> inspectShare(String name, String token);
 
     Mono<SafeBoxGrantExchange> exchangeShare(String name, String token);

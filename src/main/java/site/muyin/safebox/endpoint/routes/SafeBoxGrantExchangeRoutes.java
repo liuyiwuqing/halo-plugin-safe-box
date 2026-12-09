@@ -10,6 +10,7 @@ import reactor.core.publisher.Mono;
 import site.muyin.safebox.model.SafeBoxGrantExchange;
 import site.muyin.safebox.service.SafeBoxGrantService;
 import site.muyin.safebox.service.SafeBoxAttemptLimiter;
+import site.muyin.safebox.util.SafeBoxCookieUtils;
 import site.muyin.safebox.util.SafeBoxTokenService;
 import site.muyin.safebox.util.SafeBoxUrls;
 
@@ -24,7 +25,7 @@ public class SafeBoxGrantExchangeRoutes {
         request.exchange().getResponse().getHeaders().setCacheControl("no-store");
         request.exchange().getResponse().getHeaders().set("Referrer-Policy", "no-referrer");
         return request.formData().flatMap(form -> {
-            var key = SafeBoxUnlockRoutes.clientKey(request) + ":share";
+            var key = SafeBoxAttemptLimiter.clientKey(request.remoteAddress()) + ":share";
             limiter.attempt(key);
             return grants.exchangeShare(form.getFirst("name"), form.getFirst("token"))
                 .flatMap(exchange -> {
@@ -38,7 +39,7 @@ public class SafeBoxGrantExchangeRoutes {
         request.exchange().getResponse().getHeaders().setCacheControl("no-store");
         request.exchange().getResponse().getHeaders().set("Referrer-Policy", "no-referrer");
         return request.formData().flatMap(form -> {
-            var key = SafeBoxUnlockRoutes.clientKey(request) + ":code";
+            var key = SafeBoxAttemptLimiter.clientKey(request.remoteAddress()) + ":code";
             limiter.attempt(key);
             var path = form.getFirst("path");
             if (!org.springframework.util.StringUtils.hasText(path)) {
@@ -60,6 +61,7 @@ public class SafeBoxGrantExchangeRoutes {
             .flatMap(token -> ServerResponse.status(HttpStatus.SEE_OTHER)
                 .header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer")
                 .location(SafeBoxUrls.protectedLocation(path))
-                .cookie(SafeBoxUnlockRoutes.cookie(request, tokens.grantCookieName(exchange.rule()), token, ttl)).build());
+                .cookie(SafeBoxCookieUtils.build(request, tokens.grantCookieName(exchange.rule()), token, ttl))
+                .build());
     }
 }

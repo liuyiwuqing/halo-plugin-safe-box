@@ -1,7 +1,9 @@
 package site.muyin.safebox.service;
 
+import java.net.InetSocketAddress;
 import java.time.Clock;
 import java.util.LinkedHashMap;
+import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -29,4 +31,14 @@ public class SafeBoxAttemptLimiter {
     }
 
     public synchronized void success(String key) { budgets.remove(key); }
+
+    /** 不信任转发头，只使用连接对端地址；解锁接口与 URL 密码模式共用同一预算。 */
+    public static String clientKey(Optional<InetSocketAddress> remoteAddress) {
+        return remoteAddress.map(SafeBoxAttemptLimiter::clientKey).orElse("unknown");
+    }
+
+    public static String clientKey(InetSocketAddress address) {
+        return address == null ? "unknown"
+            : (address.getAddress() == null ? address.getHostString() : address.getAddress().getHostAddress());
+    }
 }
