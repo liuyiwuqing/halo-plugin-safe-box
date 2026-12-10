@@ -216,24 +216,61 @@ class SafeBoxUrlPwdServiceTest {
     }
 
     @Test
-    void blankConfigUpdateShouldKeepCurrentKey() {
+    void blankConfigUpdateShouldRegenerateNewKeyAndPersistIt() {
+        putSignatureKey("first-key");
+        var service = newService();
+        service.initialize().block();
+        var token = service.issue("rule", "hash", "v1").block();
+        assertThat(service.verify(token, "rule", "hash", "v1").block()).isTrue();
+
+        // 设置页清空密钥：配置已落盘为空，随后收到配置更新事件。
+        putSignatureKey("");
+        service.applyConfigUpdate(configUpdate("")).block();
+
+        // 按「留空会重新生成」立即换一把新密钥并写回：内存与配置一致，旧链接失效。
+        var regenerated = readSignatureKey();
+        assertThat(regenerated).isNotBlank().isNotEqualTo("first-key");
+        assertThat(service.verify(token, "rule", "hash", "v1").block()).isFalse();
+        var refreshed = service.issue("rule", "hash", "v1").block();
+        assertThat(service.verify(refreshed, "rule", "hash", "v1").block()).isTrue();
+        // 内存密钥与配置一致：用同一配置新建实例初始化后，能校验通过上一实例签发的凭据。
+        var reloaded = newService();
+        reloaded.initialize().block();
+        assertThat(reloaded.verify(refreshed, "rule", "hash", "v1").block()).isTrue();
+    }
+
+    @Test
+    void configUpdateWithoutKeyFieldShouldKeepCurrentKey() {
         putSignatureKey("first-key");
         var service = newService();
         service.initialize().block();
         var token = service.issue("rule", "hash", "v1").block();
 
-        emitConfigUpdate(service, "");
+        // 提交里没有 signatureKey 字段，视为未变更，不能当成清空处理。
+        service.applyConfigUpdate(configUpdateWithoutKey()).block();
 
+        assertThat(readSignatureKey()).isEqualTo("first-key");
         assertThat(service.verify(token, "rule", "hash", "v1").block()).isTrue();
     }
 
     private void emitConfigUpdate(SafeBoxUrlPwdService service, String value) {
+        service.onConfigUpdated(configUpdate(value));
+    }
+
+    private static PluginConfigUpdatedEvent configUpdate(String value) {
         var event = Mockito.mock(PluginConfigUpdatedEvent.class);
         var group = Mockito.mock(tools.jackson.databind.JsonNode.class);
         var field = Mockito.mock(tools.jackson.databind.JsonNode.class);
         Mockito.when(field.asText()).thenReturn(value);
         Mockito.when(group.get("signatureKey")).thenReturn(field);
         Mockito.when(event.getNewSettingValues()).thenReturn(Map.of(SafeBoxUrlPwdSetting.GROUP, group));
-        service.onConfigUpdated(event);
+        return event;
+    }
+
+    private static PluginConfigUpdatedEvent configUpdateWithoutKey() {
+        var event = Mockito.mock(PluginConfigUpdatedEvent.class);
+        var group = Mockito.mock(tools.jackson.databind.JsonNode.class);
+        Mockito.when(event.getNewSettingValues()).thenReturn(Map.of(SafeBoxUrlPwdSetting.GROUP, group));
+        return event;
     }
 }

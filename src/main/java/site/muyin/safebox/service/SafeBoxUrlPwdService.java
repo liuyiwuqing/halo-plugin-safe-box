@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,7 @@ import site.muyin.safebox.model.SafeBoxUrlPwdSetting;
  * 为必填项：首次启动时自动生成并写入配置，之后只使用配置中的值。
  * 凭据是 HMAC 签名，绑定规则名、密码哈希与授权版本，改密钥或改密都会使其失效。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class SafeBoxUrlPwdService {
@@ -56,7 +58,11 @@ public class SafeBoxUrlPwdService {
             .flatMap(configured -> {
                 if (configured.isBlank()) {
                     var generated = generateConfigKey();
-                    return persistConfigSignatureKey(generated).thenReturn(generated);
+                    // 写回后再读一次，以落盘结果为准：并发下两个写入只会有一个生效，
+                    // 内存密钥必须等于配置里的值，否则重启后签名会整体变化。
+                    return persistConfigSignatureKey(generated)
+                        .then(readConfigSignatureKey())
+                        .map(persisted -> persisted.isBlank() ? generated : persisted);
                 }
                 return Mono.just(configured);
             })
@@ -124,23 +130,42 @@ public class SafeBoxUrlPwdService {
             .defaultIfEmpty("");
     }
 
-    /** 配置变更后同步刷新密钥；必填字段为空时忽略，保持当前密钥不变。 */
+    /**
+     * 配置变更后同步内存密钥。字段未提交时保持现状；提交了非空值时立即生效；
+     * 提交空值（设置页清空）按「留空会重新生成」处理，生成新密钥并写回配置，
+     * 避免出现「内存还是旧密钥、配置已经为空」的不一致状态。
+     */
     @EventListener
     public void onConfigUpdated(PluginConfigUpdatedEvent event) {
+        // 事件回调不能阻塞，写回配置这一步异步完成；失败只记日志，下次签发会再补。
+        applyConfigUpdate(event)
+            .subscribe(ignored -> {
+            }, error -> log.error("签名密钥配置变更处理失败", error));
+    }
+
+    Mono<Void> applyConfigUpdate(PluginConfigUpdatedEvent event) {
         var values = event.getNewSettingValues();
         if (values == null) {
-            return;
+            return Mono.empty();
         }
         var group = values.get(SafeBoxUrlPwdSetting.GROUP);
         if (group == null) {
-            return;
+            return Mono.empty();
         }
         var field = group.get(SIGNATURE_KEY_FIELD);
-        var configured = field == null || field.isNull() ? "" : field.asText();
-        if (configured.isBlank()) {
-            return;
+        if (field == null || field.isNull()) {
+            // 本次提交没有这个字段，视为未变更。
+            return Mono.empty();
         }
-        this.key = deriveKey(configured);
+        var configured = field.asText();
+        if (!configured.isBlank()) {
+            this.key = deriveKey(configured);
+            return Mono.empty();
+        }
+        return Mono.defer(() -> key == null
+            // 尚未就绪（启动初始化还没成功）时不在这里抢先，交给启动或首次签发处理。
+            ? Mono.empty()
+            : initialize());
     }
 
     private static byte[] deriveKey(String configured) {
