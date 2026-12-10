@@ -75,7 +75,11 @@ public class SafeBoxUrlPwdRoutes {
                     var accessVersion = configuredVersion == null || configuredVersion.isBlank()
                         ? "legacy" : configuredVersion;
                     Mono<String> tokenMono = safeBoxRuleService.passwordHash(rule)
-                        .map(hash -> urlPwdService.issue(ruleName, hash, accessVersion));
+                        .flatMap(hash -> urlPwdService.issue(ruleName, hash, accessVersion))
+                        // 密钥读不到就签不出凭据，给出可操作的提示而不是裸 500。
+                        .onErrorMap(error -> error instanceof ResponseStatusException ? error
+                            : new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                                "URL 密码签名密钥不可用，请检查插件设置中的签名密钥", error));
                     return tokenMono.flatMap(token ->
                         settingFetcher.fetch(SafeBoxUrlPwdSetting.GROUP, SafeBoxUrlPwdSetting.class)
                             .defaultIfEmpty(SafeBoxUrlPwdSetting.defaults())

@@ -1,6 +1,7 @@
 package site.muyin.safebox.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static site.muyin.safebox.constant.SafeBoxConstants.PLUGIN_CONFIG_MAP_NAME;
 
@@ -80,8 +81,8 @@ class SafeBoxUrlPwdServiceTest {
         service.initialize().block();
 
         assertThat(readSignatureKey()).isNotBlank();
-        var token = service.issue("rule", "hash", "v1");
-        assertThat(service.verify(token, "rule", "hash", "v1")).isTrue();
+        var token = service.issue("rule", "hash", "v1").block();
+        assertThat(service.verify(token, "rule", "hash", "v1").block()).isTrue();
         Mockito.verify(client, Mockito.never()).create(any(Secret.class));
     }
 
@@ -92,8 +93,8 @@ class SafeBoxUrlPwdServiceTest {
         service.initialize().block();
 
         assertThat(readSignatureKey()).isNotBlank();
-        var token = service.issue("rule", "hash", "v1");
-        assertThat(service.verify(token, "rule", "hash", "v1")).isTrue();
+        var token = service.issue("rule", "hash", "v1").block();
+        assertThat(service.verify(token, "rule", "hash", "v1").block()).isTrue();
     }
 
     @Test
@@ -111,11 +112,11 @@ class SafeBoxUrlPwdServiceTest {
         var service = newService();
         service.initialize().block();
 
-        var token = service.issue("rule", "hash", "v1");
+        var token = service.issue("rule", "hash", "v1").block();
         assertThat(token).matches("[A-Za-z0-9_-]+");
         assertThat(token).doesNotContain(":");
-        assertThat(service.verify(token, "rule", "hash", "v1")).isTrue();
-        assertThat(service.verify(token, "other-rule", "hash", "v1")).isFalse();
+        assertThat(service.verify(token, "rule", "hash", "v1").block()).isTrue();
+        assertThat(service.verify(token, "other-rule", "hash", "v1").block()).isFalse();
     }
 
     @Test
@@ -124,9 +125,9 @@ class SafeBoxUrlPwdServiceTest {
         var service = newService();
         service.initialize().block();
 
-        var token = service.issue("rule", "old-hash", "v1");
-        assertThat(service.verify(token, "rule", "old-hash", "v1")).isTrue();
-        assertThat(service.verify(token, "rule", "new-hash", "v1")).isFalse();
+        var token = service.issue("rule", "old-hash", "v1").block();
+        assertThat(service.verify(token, "rule", "old-hash", "v1").block()).isTrue();
+        assertThat(service.verify(token, "rule", "new-hash", "v1").block()).isFalse();
     }
 
     @Test
@@ -135,10 +136,10 @@ class SafeBoxUrlPwdServiceTest {
         var service = newService();
         service.initialize().block();
 
-        var token = service.issue("rule", "hash", "v1");
-        assertThat(service.verify(token, "rule", "hash", "v1")).isTrue();
+        var token = service.issue("rule", "hash", "v1").block();
+        assertThat(service.verify(token, "rule", "hash", "v1").block()).isTrue();
         // 撤销全部授权会更新规则的 accessVersion。
-        assertThat(service.verify(token, "rule", "hash", "v2")).isFalse();
+        assertThat(service.verify(token, "rule", "hash", "v2").block()).isFalse();
     }
 
     @Test
@@ -146,13 +147,13 @@ class SafeBoxUrlPwdServiceTest {
         putSignatureKey("my-secret-key");
         var service = newService();
         service.initialize().block();
-        var token = service.issue("rule", "hash", "v1");
+        var token = service.issue("rule", "hash", "v1").block();
         var tampered = token.substring(0, token.length() - 4) + "AAAA";
 
-        assertThat(service.verify(tampered, "rule", "hash", "v1")).isFalse();
-        assertThat(service.verify("not-base64!", "rule", "hash", "v1")).isFalse();
-        assertThat(service.verify("A".repeat(5000), "rule", "hash", "v1")).isFalse();
-        assertThat(service.verify("hash", "rule", "hash", "v1")).isFalse();
+        assertThat(service.verify(tampered, "rule", "hash", "v1").block()).isFalse();
+        assertThat(service.verify("not-base64!", "rule", "hash", "v1").block()).isFalse();
+        assertThat(service.verify("A".repeat(5000), "rule", "hash", "v1").block()).isFalse();
+        assertThat(service.verify("hash", "rule", "hash", "v1").block()).isFalse();
     }
 
     @Test
@@ -160,14 +161,43 @@ class SafeBoxUrlPwdServiceTest {
         putSignatureKey("first-key");
         var first = newService();
         first.initialize().block();
-        var token = first.issue("rule", "current-hash", "v1");
-        assertThat(first.verify(token, "rule", "current-hash", "v1")).isTrue();
+        var token = first.issue("rule", "current-hash", "v1").block();
+        assertThat(first.verify(token, "rule", "current-hash", "v1").block()).isTrue();
 
         putSignatureKey("second-key");
         var second = newService();
         second.initialize().block();
 
-        assertThat(second.verify(token, "rule", "current-hash", "v1")).isFalse();
+        assertThat(second.verify(token, "rule", "current-hash", "v1").block()).isFalse();
+    }
+
+    @Test
+    void issueShouldRecoverWhenStartupInitializationFailed() {
+        putSignatureKey("my-secret-key");
+        Mockito.when(client.fetch(Mockito.eq(ConfigMap.class), Mockito.eq(PLUGIN_CONFIG_MAP_NAME)))
+            .thenReturn(Mono.error(new IllegalStateException("启动时读配置失败")))
+            .thenReturn(Mono.just(configMap));
+        var service = newService();
+
+        // 启动时初始化失败：不阻塞、不写坏配置，只是暂时没有密钥。
+        assertThatThrownBy(() -> service.initialize().block())
+            .hasMessageContaining("启动时读配置失败");
+
+        // 首次签发时补一次初始化，之后正常签发与校验。
+        var token = service.issue("rule", "hash", "v1").block();
+        assertThat(token).isNotBlank();
+        assertThat(service.verify(token, "rule", "hash", "v1").block()).isTrue();
+    }
+
+    @Test
+    void verifyShouldFailClosedWhenKeyUnavailable() {
+        Mockito.when(client.fetch(Mockito.eq(ConfigMap.class), Mockito.eq(PLUGIN_CONFIG_MAP_NAME)))
+            .thenReturn(Mono.error(new IllegalStateException("读配置失败")));
+        var service = newService();
+
+        // 密钥不可用时校验按失败处理，不抛错、不触发初始化写入。
+        assertThat(service.verify("token", "rule", "hash", "v1").block()).isFalse();
+        Mockito.verify(client, Mockito.never()).update(any(ConfigMap.class));
     }
 
     @Test
@@ -175,14 +205,14 @@ class SafeBoxUrlPwdServiceTest {
         putSignatureKey("first-key");
         var service = newService();
         service.initialize().block();
-        var token = service.issue("rule", "hash", "v1");
-        assertThat(service.verify(token, "rule", "hash", "v1")).isTrue();
+        var token = service.issue("rule", "hash", "v1").block();
+        assertThat(service.verify(token, "rule", "hash", "v1").block()).isTrue();
 
         emitConfigUpdate(service, "second-key");
 
-        assertThat(service.verify(token, "rule", "hash", "v1")).isFalse();
-        var refreshed = service.issue("rule", "hash", "v1");
-        assertThat(service.verify(refreshed, "rule", "hash", "v1")).isTrue();
+        assertThat(service.verify(token, "rule", "hash", "v1").block()).isFalse();
+        var refreshed = service.issue("rule", "hash", "v1").block();
+        assertThat(service.verify(refreshed, "rule", "hash", "v1").block()).isTrue();
     }
 
     @Test
@@ -190,11 +220,11 @@ class SafeBoxUrlPwdServiceTest {
         putSignatureKey("first-key");
         var service = newService();
         service.initialize().block();
-        var token = service.issue("rule", "hash", "v1");
+        var token = service.issue("rule", "hash", "v1").block();
 
         emitConfigUpdate(service, "");
 
-        assertThat(service.verify(token, "rule", "hash", "v1")).isTrue();
+        assertThat(service.verify(token, "rule", "hash", "v1").block()).isTrue();
     }
 
     private void emitConfigUpdate(SafeBoxUrlPwdService service, String value) {

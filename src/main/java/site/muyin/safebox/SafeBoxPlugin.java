@@ -1,6 +1,5 @@
 package site.muyin.safebox;
 
-import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import run.halo.app.extension.Scheme;
@@ -35,8 +34,12 @@ public class SafeBoxPlugin extends BasePlugin {
 
     @Override
     public void start() {
-        // 签名密钥需在首次启动时生成并写入插件配置；失败则直接阻止插件启动。
-        urlPwdService.initialize().block(Duration.ofSeconds(10));
+        // 签名密钥首次启动时生成并写入插件配置，让它在设置页可见。
+        // 这里不阻塞插件启动，也不因失败中断：写失败只会让密钥暂时缺失，
+        // 首次签发免密链接时会自动补一次初始化（见 SafeBoxUrlPwdService#ensureInitialized）。
+        urlPwdService.initialize()
+            .subscribe(ignored -> {
+            }, error -> log.error("URL 密码签名密钥初始化失败，将在首次签发链接时重试", error));
         schemeManager.register(SafeBoxRule.class, indexSpecs -> {
             indexSpecs.add(IndexSpecs.<SafeBoxRule, String>single("spec.displayName", String.class)
                 .indexFunc(rule -> rule.getSpec() == null ? null : rule.getSpec().getDisplayName()));

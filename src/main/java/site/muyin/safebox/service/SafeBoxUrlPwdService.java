@@ -12,12 +12,15 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
+import reactor.util.retry.Retry;
 import run.halo.app.extension.ConfigMap;
 import run.halo.app.extension.ReactiveExtensionClient;
 import run.halo.app.plugin.PluginConfigUpdatedEvent;
@@ -44,6 +47,9 @@ public class SafeBoxUrlPwdService {
     /** 当前生效的签名密钥，来自必填的插件配置。 */
     private volatile byte[] key;
 
+    /** 进行中的初始化，用于合并并发请求，避免重复生成并写入密钥。 */
+    private final AtomicReference<Mono<Void>> initializing = new AtomicReference<>();
+
     /** 启动时读取签名密钥；字段不存在或为空时生成并写入配置，使其出现在设置页。 */
     public Mono<Void> initialize() {
         return readConfigSignatureKey()
@@ -56,6 +62,47 @@ public class SafeBoxUrlPwdService {
             })
             .doOnNext(configured -> this.key = deriveKey(configured))
             .then();
+    }
+
+    /**
+     * 确保签名密钥已就绪。插件启动时只做后台初始化，若那时失败（或请求早于初始化完成），
+     * 由调用方在此处补一次；并发的补初始化会合并成一次，失败后再调用可重试。
+     */
+    public Mono<Void> ensureInitialized() {
+        if (key != null) {
+            return Mono.empty();
+        }
+        return Mono.defer(() -> {
+            var pending = initializing.get();
+            if (pending != null) {
+                return pending;
+            }
+            var started = initialize()
+                .doFinally(signal -> initializing.set(null))
+                .cache();
+            if (initializing.compareAndSet(null, started)) {
+                return started;
+            }
+            return Mono.defer(() -> {
+                var winner = initializing.get();
+                return winner == null ? Mono.empty() : winner;
+            });
+        });
+    }
+
+    /** 取当前签名密钥；尚未初始化时就地初始化一次。 */
+    private Mono<byte[]> signingKey() {
+        var current = this.key;
+        if (current != null) {
+            return Mono.just(current);
+        }
+        return ensureInitialized().then(Mono.fromSupplier(() -> {
+            var initialized = this.key;
+            if (initialized == null) {
+                throw new IllegalStateException("URL 密码签名密钥尚未初始化");
+            }
+            return initialized;
+        }));
     }
 
     private Mono<String> readConfigSignatureKey() {
@@ -113,27 +160,30 @@ public class SafeBoxUrlPwdService {
 
     /** 把生成的密钥写回插件 ConfigMap 的 urlPwd 分组，使设置页可见可改。 */
     private Mono<Void> persistConfigSignatureKey(String value) {
-        return client.fetch(ConfigMap.class, PLUGIN_CONFIG_MAP_NAME)
-            .flatMap(configMap -> {
-                var data = configMap.getData() == null
-                    ? new HashMap<String, String>() : new HashMap<>(configMap.getData());
-                var raw = data.get(SafeBoxUrlPwdSetting.GROUP);
-                ObjectNode group;
-                if (raw != null && !raw.isBlank()) {
-                    try {
-                        JsonNode parsed = MAPPER.readTree(raw);
-                        group = parsed.isObject() ? (ObjectNode) parsed : MAPPER.createObjectNode();
-                    } catch (Exception e) {
+        return Mono.defer(() -> client.fetch(ConfigMap.class, PLUGIN_CONFIG_MAP_NAME)
+                .flatMap(configMap -> {
+                    var data = configMap.getData() == null
+                        ? new HashMap<String, String>() : new HashMap<>(configMap.getData());
+                    var raw = data.get(SafeBoxUrlPwdSetting.GROUP);
+                    ObjectNode group;
+                    if (raw != null && !raw.isBlank()) {
+                        try {
+                            JsonNode parsed = MAPPER.readTree(raw);
+                            group = parsed.isObject() ? (ObjectNode) parsed : MAPPER.createObjectNode();
+                        } catch (Exception e) {
+                            group = MAPPER.createObjectNode();
+                        }
+                    } else {
                         group = MAPPER.createObjectNode();
                     }
-                } else {
-                    group = MAPPER.createObjectNode();
-                }
-                group.put(SIGNATURE_KEY_FIELD, value);
-                data.put(SafeBoxUrlPwdSetting.GROUP, group.toString());
-                configMap.setData(data);
-                return client.update(configMap);
-            })
+                    group.put(SIGNATURE_KEY_FIELD, value);
+                    data.put(SafeBoxUrlPwdSetting.GROUP, group.toString());
+                    configMap.setData(data);
+                    return client.update(configMap);
+                }))
+            // 与设置页保存并发时会撞上乐观锁，重试时整段重新读取 ConfigMap。
+            .retryWhen(Retry.max(3).filter(OptimisticLockingFailureException.class::isInstance)
+                .onRetryExhaustedThrow((spec, signal) -> signal.failure()))
             .then();
     }
 
@@ -142,11 +192,8 @@ public class SafeBoxUrlPwdService {
      * Base64URL 编码，约 22 字符。规则名、密码哈希与授权版本均参与签名，
      * 改密、改签名密钥或撤销全部授权后签名变化即失效。
      */
-    public String issue(String ruleName, String passwordHash, String accessVersion) {
-        if (key == null) {
-            throw new IllegalStateException("URL 密码密钥尚未初始化");
-        }
-        return signature(key, ruleName, passwordHash, accessVersion);
+    public Mono<String> issue(String ruleName, String passwordHash, String accessVersion) {
+        return signingKey().map(resolved -> signature(resolved, ruleName, passwordHash, accessVersion));
     }
 
     private static String signature(byte[] signingKey, String ruleName, String passwordHash,
@@ -164,14 +211,19 @@ public class SafeBoxUrlPwdService {
         }
     }
 
-    /** 校验凭据：签名绑定当前签名密钥、规则名、密码哈希与授权版本，任一是新值都会失效。 */
-    public boolean verify(String token, String expectedRuleName, String passwordHash,
+    /**
+     * 校验凭据：签名绑定当前签名密钥、规则名、密码哈希与授权版本，任一是新值都会失效。
+     * 密钥不可用（初始化失败）时按校验失败处理，既不初始化也不抛错，避免把游客请求变成 5xx。
+     */
+    public Mono<Boolean> verify(String token, String expectedRuleName, String passwordHash,
         String accessVersion) {
-        if (key == null || token == null || token.length() > MAX_TOKEN_LENGTH) {
-            return false;
+        var current = this.key;
+        if (current == null || token == null || token.length() > MAX_TOKEN_LENGTH) {
+            return Mono.just(false);
         }
-        var expected = signature(key, expectedRuleName, passwordHash, accessVersion);
-        return MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8),
-            expected.getBytes(StandardCharsets.UTF_8));
+        return Mono.fromSupplier(() -> MessageDigest.isEqual(
+            token.getBytes(StandardCharsets.UTF_8),
+            signature(current, expectedRuleName, passwordHash, accessVersion)
+                .getBytes(StandardCharsets.UTF_8)));
     }
 }

@@ -51,6 +51,20 @@ class SafeBoxPluginTest {
     }
 
     @Test
+    void startShouldNotFailWhenKeyInitializationFails() {
+        when(urlPwdService.initialize())
+            .thenReturn(Mono.error(new IllegalStateException("配置写入失败")));
+
+        plugin.start();
+
+        // 密钥初始化失败只记日志，注册与启动流程必须照常走完。
+        verify(schemeManager).register(
+            eq(SafeBoxRule.class),
+            ArgumentMatchers.<Consumer<IndexSpecs<SafeBoxRule>>>any()
+        );
+    }
+
+    @Test
     void stopShouldUnregisterSafeBoxRuleScheme() {
         plugin.stop();
 

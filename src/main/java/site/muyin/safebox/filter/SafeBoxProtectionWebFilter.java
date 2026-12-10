@@ -133,8 +133,9 @@ public class SafeBoxProtectionWebFilter implements AdditionalWebFilter {
         // 凭据由当前签名密钥签发，绑定规则名、密码哈希与授权版本，任一变化即失效。
         return safeBoxRuleService.passwordHash(rule)
             .flatMap(hash -> urlPwdService.verify(password, ruleName, hash, accessVersion)
-                ? grantUrlPasswordAccess(exchange, rule, setting, cleaned, key)
-                : urlPasswordFailure(exchange, cleaned, canSkip))
+                .flatMap(valid -> valid
+                    ? grantUrlPasswordAccess(exchange, rule, setting, cleaned, key)
+                    : urlPasswordFailure(exchange, cleaned, canSkip)))
             .switchIfEmpty(Mono.defer(() -> urlPasswordFailure(exchange, cleaned, canSkip)));
     }
 

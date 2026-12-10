@@ -219,7 +219,7 @@ class SafeBoxProtectionWebFilterTest {
         Mockito.when(ruleService.findMatchedRule("/private-page")).thenReturn(Mono.just(rule));
         Mockito.when(ruleService.passwordHash(rule)).thenReturn(Mono.just("current-hash"));
         Mockito.when(urlPwdService.verify("signed-token", "private-page", "current-hash", "legacy"))
-            .thenReturn(true);
+            .thenReturn(Mono.just(true));
         Mockito.when(tokenService.issue(rule, 600L)).thenReturn(Mono.just("token"));
         Mockito.when(tokenService.cookieName(rule)).thenReturn("safebox_auth_test");
         var exchange = MockServerWebExchange.from(
@@ -250,7 +250,7 @@ class SafeBoxProtectionWebFilterTest {
         Mockito.when(ruleService.findMatchedRule("/private-page")).thenReturn(Mono.just(rule));
         Mockito.when(ruleService.passwordHash(rule)).thenReturn(Mono.just("current-hash"));
         Mockito.when(urlPwdService.verify("signed-token", "private-page", "current-hash", "legacy"))
-            .thenReturn(true);
+            .thenReturn(Mono.just(true));
         Mockito.when(tokenService.issue(Mockito.eq(rule), Mockito.anyLong())).thenReturn(Mono.just("token"));
         Mockito.when(tokenService.cookieName(rule)).thenReturn("safebox_auth_test");
         var exchange = MockServerWebExchange.from(
@@ -275,7 +275,7 @@ class SafeBoxProtectionWebFilterTest {
         Mockito.when(ruleService.findMatchedRule("/private-page")).thenReturn(Mono.just(rule));
         Mockito.when(ruleService.passwordHash(rule)).thenReturn(Mono.just("new-hash"));
         Mockito.when(urlPwdService.verify("signed-token", "private-page", "new-hash", "legacy"))
-            .thenReturn(false);
+            .thenReturn(Mono.just(false));
         var exchange = MockServerWebExchange.from(
             MockServerHttpRequest.get("/private-page?pwd=signed-token").build());
 
@@ -299,7 +299,7 @@ class SafeBoxProtectionWebFilterTest {
         Mockito.when(ruleService.findMatchedRule("/private-page")).thenReturn(Mono.just(rule));
         Mockito.when(ruleService.passwordHash(rule)).thenReturn(Mono.just("hash"));
         Mockito.when(urlPwdService.verify("bad-token", "private-page", "hash", "legacy"))
-            .thenReturn(false);
+            .thenReturn(Mono.just(false));
         var exchange = MockServerWebExchange.from(
             MockServerHttpRequest.get("/private-page?pwd=bad-token&page=2").build());
 
@@ -325,7 +325,7 @@ class SafeBoxProtectionWebFilterTest {
         Mockito.when(ruleService.findMatchedRule("/private-page")).thenReturn(Mono.just(rule));
         Mockito.when(ruleService.passwordHash(rule)).thenReturn(Mono.just("hash"));
         Mockito.when(urlPwdService.verify("bad", "private-page", "hash", "legacy"))
-            .thenReturn(false);
+            .thenReturn(Mono.just(false));
         var exchange = MockServerWebExchange.from(
             MockServerHttpRequest.get("/private-page?pwd=bad&page=2").build());
 
@@ -352,7 +352,7 @@ class SafeBoxProtectionWebFilterTest {
         Mockito.when(ruleService.findMatchedRule("/private-page")).thenReturn(Mono.just(rule));
         Mockito.when(ruleService.passwordHash(rule)).thenReturn(Mono.just("hash"));
         Mockito.when(urlPwdService.verify("expired", "private-page", "hash", "legacy"))
-            .thenReturn(false);
+            .thenReturn(Mono.just(false));
         var exchange = MockServerWebExchange.from(
             MockServerHttpRequest.get("/private-page?pwd=expired&page=2").build());
 
@@ -394,7 +394,7 @@ class SafeBoxProtectionWebFilterTest {
         Mockito.when(ruleService.findMatchedRule("/private-page")).thenReturn(Mono.just(rule));
         Mockito.when(ruleService.passwordHash(rule)).thenReturn(Mono.just("hash"));
         Mockito.when(urlPwdService.verify("signed-token", "private-page", "hash", "legacy"))
-            .thenReturn(true);
+            .thenReturn(Mono.just(true));
         Mockito.when(tokenService.issue(Mockito.eq(rule), Mockito.anyLong())).thenReturn(Mono.just("token"));
         Mockito.when(tokenService.cookieName(rule)).thenReturn("safebox_auth_test");
         var exchange = MockServerWebExchange.from(
@@ -438,7 +438,7 @@ class SafeBoxProtectionWebFilterTest {
         Mockito.when(ruleService.findMatchedRule("/private-page")).thenReturn(Mono.just(rule));
         Mockito.when(ruleService.passwordHash(rule)).thenReturn(Mono.just("hash"));
         Mockito.when(urlPwdService.verify("bad", "private-page", "hash", "legacy"))
-            .thenReturn(false);
+            .thenReturn(Mono.just(false));
         var filter = filter(settingFetcher, ruleService, Mockito.mock(SafeBoxTokenService.class),
             skipVerify(false), urlPwdService, new SafeBoxAttemptLimiter());
 
