@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { FormKitFrameworkContext } from '@formkit/core'
-import { IconRefreshLine, VButton } from '@halo-dev/components'
-import { useTemplateRef, type PropType } from 'vue'
+import { IconEye, IconEyeOff, IconRefreshLine, VButton } from '@halo-dev/components'
+import { ref, useTemplateRef, type PropType } from 'vue'
 
 const props = defineProps({
   context: {
@@ -12,6 +12,9 @@ const props = defineProps({
 
 const inputRef = useTemplateRef<HTMLInputElement>('inputRef')
 
+/** 密钥默认遮罩，点击眼睛按钮切换明文。 */
+const revealed = ref(false)
+
 function generate() {
   const bytes = new Uint8Array(32)
   crypto.getRandomValues(bytes)
@@ -21,24 +24,43 @@ function generate() {
   })
   const value = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
   props.context.node.input(value)
+  // 刚生成的密钥直接显示出来，方便核对和复制。
+  revealed.value = true
   inputRef.value?.focus()
 }
 </script>
 
 <template>
   <div class="safebox-signature-key">
-    <input
-      ref="inputRef"
-      class="safebox-signature-key__input"
-      type="text"
-      :name="context.node.name"
-      :value="(context._value as string) || ''"
-      :disabled="Boolean(context.disabled)"
-      :placeholder="(context.placeholder as string) || '请输入签名密钥'"
-      @input="context.handlers.DOMInput"
-      @blur="context.handlers.blur"
-    />
-    <VButton size="sm" type="secondary" @click="generate">
+    <div class="safebox-signature-key__field">
+      <input
+        ref="inputRef"
+        class="safebox-signature-key__input"
+        :type="revealed ? 'text' : 'password'"
+        :name="context.node.name"
+        :value="(context._value as string) || ''"
+        :disabled="Boolean(context.disabled)"
+        :placeholder="(context.placeholder as string) || '请输入签名密钥'"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        @input="context.handlers.DOMInput"
+        @blur="context.handlers.blur"
+      />
+      <button
+        type="button"
+        class="safebox-signature-key__reveal"
+        :disabled="Boolean(context.disabled)"
+        :aria-label="revealed ? '隐藏签名密钥' : '显示签名密钥'"
+        :aria-pressed="revealed"
+        :title="revealed ? '隐藏签名密钥' : '显示签名密钥'"
+        @click="revealed = !revealed"
+      >
+        <IconEyeOff v-if="revealed" />
+        <IconEye v-else />
+      </button>
+    </div>
+    <VButton class="safebox-signature-key__generate" size="sm" type="secondary" @click="generate">
       <template #icon>
         <IconRefreshLine />
       </template>
@@ -75,11 +97,20 @@ function generate() {
   --safebox-key-disabled-text: #6b7280;
 }
 
-.safebox-signature-key__input {
+.safebox-signature-key__field {
+  position: relative;
+  display: flex;
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.safebox-signature-key__input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
   height: 36px;
-  padding: 0 12px;
+  /* 右侧留出眼睛按钮的位置 */
+  padding: 0 34px 0 12px;
   color: var(--safebox-key-text);
   background: var(--safebox-key-bg);
   border: 1px solid var(--safebox-key-border);
@@ -106,5 +137,46 @@ function generate() {
   background: var(--safebox-key-disabled-bg);
   color: var(--safebox-key-disabled-text);
   cursor: not-allowed;
+}
+
+.safebox-signature-key__reveal {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  transform: translateY(-50%);
+  color: var(--safebox-key-placeholder);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.safebox-signature-key__reveal:hover:not(:disabled) {
+  color: var(--safebox-key-text);
+  background: var(--safebox-key-disabled-bg);
+}
+
+.safebox-signature-key__reveal:focus-visible {
+  outline: 2px solid rgb(var(--colors-primary, 5 150 105));
+  outline-offset: 1px;
+}
+
+.safebox-signature-key__reveal:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.safebox-signature-key__reveal svg {
+  width: 16px;
+  height: 16px;
 }
 </style>
