@@ -15,6 +15,9 @@ rules:
     resources:
       - rules
       - grants
+      # /apis/<group>/<version>/url-pwd/config 是资源型路径（resource=url-pwd、name=config），
+      # 必须按资源级授权；nonResourceURLs 只对非资源型请求生效。
+      - url-pwd
     verbs:
       - get
       - list
@@ -47,6 +50,8 @@ rules:
       - rules/revoke-access
       - grants
       - grants/revoke
+      # DELETE /grants/<name>/delete 命中的是子资源 grants/delete，子资源需单独声明。
+      - grants/delete
     verbs:
       - get
       - list
@@ -61,6 +66,14 @@ rules:
     verbs:
       - create
       - update
+  # POST /apis/<group>/<version>/url-pwd/create 同样是资源型路径（resource=url-pwd、name=create），
+  # 仅靠上面的 nonResourceURLs 无法授权，需补资源级规则。
+  - apiGroups:
+      - console.safebox.muyin.site
+    resources:
+      - url-pwd
+    verbs:
+      - create
 ---
 apiVersion: v1alpha1
 kind: Role
