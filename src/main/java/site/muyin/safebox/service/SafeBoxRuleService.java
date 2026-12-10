@@ -45,4 +45,6 @@ public interface SafeBoxRuleService {
     Mono<SafeBoxRuleMatchPreview> previewMatch(String path, SafeBoxRuleTargetType targetType);
 
     Mono<Boolean> verifyPassword(SafeBoxRule rule, String rawPassword);
+
+    Mono<String> passwordHash(SafeBoxRule rule);
 }

@@ -246,6 +246,35 @@ class SafeBoxGrantServiceImplTest {
         verify(client).update(any(SafeBoxGrant.class));
     }
 
+    @Test
+    void deleteShouldRemoveRevokedGrantAndItsCredentialSecret() {
+        var grant = grant(SafeBoxGrantType.SHARE);
+        grant.getSpec().setRevoked(true);
+        var secret = new Secret();
+        var metadata = new Metadata();
+        metadata.setName("safebox-grant-credential-0123456789abcdef01234567");
+        secret.setMetadata(metadata);
+        when(client.fetch(SafeBoxGrant.class, NAME)).thenReturn(Mono.just(grant));
+        when(client.fetch(eq(Secret.class), anyString())).thenReturn(Mono.just(secret));
+        when(client.delete(any(Secret.class))).thenReturn(Mono.empty());
+        when(client.delete(any(SafeBoxGrant.class))).thenReturn(Mono.empty());
+
+        service.delete(NAME).block();
+
+        verify(client).delete(secret);
+        verify(client).delete(grant);
+    }
+
+    @Test
+    void deleteShouldRejectActiveGrant() {
+        var grant = grant(SafeBoxGrantType.SHARE);
+        when(client.fetch(SafeBoxGrant.class, NAME)).thenReturn(Mono.just(grant));
+
+        assertStatus(() -> service.delete(NAME).block(), HttpStatus.BAD_REQUEST);
+        verify(client, never()).delete(any(SafeBoxGrant.class));
+        verify(client, never()).delete(any(Secret.class));
+    }
+
     private void stubCredential(SafeBoxGrant grant) throws Exception {
         when(client.fetch(SafeBoxGrant.class, NAME)).thenReturn(Mono.just(grant));
         var secret = new Secret();

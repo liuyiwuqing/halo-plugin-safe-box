@@ -10,6 +10,8 @@ const api = vi.hoisted(() => ({
   createSafeBoxRule: vi.fn(),
   updateSafeBoxRule: vi.fn(),
   deleteSafeBoxRule: vi.fn(),
+  fetchUrlPwdEnabled: vi.fn(),
+  createSafeBoxUrlPwd: vi.fn(),
 }))
 vi.mock('../api', () => api)
 vi.mock('../views/console/SafeBoxRuleAccessActions.vue', () => ({
@@ -37,6 +39,7 @@ vi.mock('@halo-dev/components', () => {
     IconEye: icon,
     IconEyeOff: icon,
     IconFolder: icon,
+    IconLink: icon,
     IconLockPasswordLine: icon,
     IconRefreshLine: icon,
     IconRiPencilFill: icon,
@@ -68,6 +71,7 @@ describe('rule management interactions', () => {
     api.listSafeBoxRules.mockResolvedValue({ items: [], total: 0, page: 1, size: 500 })
     api.previewSafeBoxRuleMatch.mockResolvedValue({ matched: false, matches: [] })
     api.createSafeBoxRule.mockResolvedValue(attachmentRule)
+    api.fetchUrlPwdEnabled.mockResolvedValue(false)
   })
   afterEach(() => {
     wrappers.splice(0).forEach((wrapper) => wrapper.unmount())
@@ -150,6 +154,25 @@ describe('rule management interactions', () => {
     expect(api.listSafeBoxRules).toHaveBeenCalledWith(
       expect.objectContaining({ keyword: 'Attachment' }),
     )
+  })
+
+  it('shows the permanent link button only when URL password mode is enabled', async () => {
+    api.listSafeBoxRules.mockResolvedValue({
+      items: [attachmentRule],
+      total: 1,
+      page: 1,
+      size: 500,
+    })
+    const wrapper = mount(SafeBoxRuleConsole, { global })
+    wrappers.push(wrapper)
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('获取免密链接')
+
+    api.fetchUrlPwdEnabled.mockResolvedValue(true)
+    const enabledWrapper = mount(SafeBoxRuleConsole, { global })
+    wrappers.push(enabledWrapper)
+    await flushPromises()
+    expect(enabledWrapper.text()).toContain('获取免密链接')
   })
 
   it('refuses creation for an external attachment and explains why', async () => {

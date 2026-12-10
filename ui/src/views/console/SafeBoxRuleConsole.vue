@@ -6,6 +6,7 @@ import {
   IconEye,
   IconEyeOff,
   IconFolder,
+  IconLink,
   IconLockPasswordLine,
   IconRefreshLine,
   IconRiPencilFill,
@@ -23,7 +24,9 @@ import {
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   createSafeBoxRule,
+  createSafeBoxUrlPwd,
   deleteSafeBoxRule,
+  fetchUrlPwdEnabled,
   listSafeBoxRules,
   previewSafeBoxRuleMatch,
   type ListResult,
@@ -107,6 +110,9 @@ const routeRulePageSize = ref(ROUTE_RULE_PAGE_SIZE_OPTIONS[0])
 let previewTimer: ReturnType<typeof setTimeout> | undefined
 let previewRequestId = 0
 let listRequestId = 0
+
+const permanentLinkLoadingName = ref('')
+const urlPwdEnabled = ref(false)
 
 const query = reactive({
   keyword: initialQuery.get('keyword') || '',
@@ -219,6 +225,31 @@ function resetForm() {
     priority: 0,
     ttlSeconds: 0,
   })
+}
+
+async function handleCopyPermanentLink(rule: SafeBoxRule) {
+  const name = rule.metadata?.name || ''
+  if (!name || permanentLinkLoadingName.value) {
+    return
+  }
+  const path =
+    selectedRoutePreviewPath.value ||
+    rule.spec?.pathPatterns?.find((value) => !/[?*]/.test(value)) ||
+    ''
+  if (!path) {
+    Toast.warning('该规则没有可直接访问的具体路径')
+    return
+  }
+  permanentLinkLoadingName.value = name
+  try {
+    const result = await createSafeBoxUrlPwd({ path })
+    await navigator.clipboard.writeText(result.url)
+    Toast.success('免密链接已获取')
+  } catch (error) {
+    Toast.error(getErrorMessage(error, '获取免密链接失败'))
+  } finally {
+    permanentLinkLoadingName.value = ''
+  }
 }
 
 function openCreateRouteRule(row: RouteTreeRow | null = selectedRouteRow.value) {
@@ -880,6 +911,9 @@ watch(selectedRouteRuleNames, (names) => {
 
 onMounted(() => {
   void fetchRules()
+  void fetchUrlPwdEnabled().then((enabled) => {
+    urlPwdEnabled.value = enabled
+  })
 })
 
 onBeforeUnmount(() => {
@@ -1408,6 +1442,18 @@ onBeforeUnmount(() => {
                               <IconRiPencilFill />
                             </template>
                             编辑
+                          </VButton>
+                          <VButton
+                            v-if="urlPwdEnabled"
+                            :loading="permanentLinkLoadingName === rule.metadata?.name"
+                            size="sm"
+                            type="secondary"
+                            @click="handleCopyPermanentLink(rule)"
+                          >
+                            <template #icon>
+                              <IconLink />
+                            </template>
+                            获取免密链接
                           </VButton>
                           <SafeBoxRuleAccessActions :rule="rule" @changed="refreshRuleState" />
                           <VButton

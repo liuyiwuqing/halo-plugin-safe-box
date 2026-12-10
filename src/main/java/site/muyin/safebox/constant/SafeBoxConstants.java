@@ -24,6 +24,14 @@ public final class SafeBoxConstants {
 
     public static final long DEFAULT_TTL_SECONDS = 3600;
 
+    public static final String DEFAULT_URL_PWD_KEY = "pwd";
+
+    public static final String PLUGIN_CONFIG_MAP_NAME = "plugin-safebox-config";
+
+    public static final String SKIP_VERIFY_PERMISSION = "plugin:safebox:skip-password-verify";
+
+    public static final String INVALID_PASSWORD_ERROR = "invalid-password";
+
     private SafeBoxConstants() {
     }
 }

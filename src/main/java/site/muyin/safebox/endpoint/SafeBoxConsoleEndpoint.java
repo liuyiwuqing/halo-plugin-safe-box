@@ -9,6 +9,7 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import run.halo.app.core.extension.endpoint.CustomEndpoint;
 import run.halo.app.extension.GroupVersion;
 import site.muyin.safebox.endpoint.routes.SafeBoxRuleRoutes;
+import site.muyin.safebox.endpoint.routes.SafeBoxUrlPwdRoutes;
 
 import static site.muyin.safebox.constant.SafeBoxConstants.CONSOLE_GROUP_VERSION;
 
@@ -28,11 +29,14 @@ public class SafeBoxConsoleEndpoint implements CustomEndpoint {
 
     private final site.muyin.safebox.endpoint.routes.SafeBoxGrantRoutes safeBoxGrantRoutes;
 
+    private final SafeBoxUrlPwdRoutes safeBoxUrlPwdRoutes;
+
     @Override
     public RouterFunction<ServerResponse> endpoint() {
         return SpringdocRouteBuilder.route()
             .nest(RequestPredicates.path("rules"), safeBoxRuleRoutes::consoleRoutes)
             .nest(RequestPredicates.path("grants"), safeBoxGrantRoutes::consoleRoutes)
+            .nest(RequestPredicates.path("url-pwd"), safeBoxUrlPwdRoutes::consoleRoutes)
             .build();
     }
 

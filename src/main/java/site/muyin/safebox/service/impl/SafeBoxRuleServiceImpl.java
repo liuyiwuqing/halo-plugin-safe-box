@@ -150,6 +150,11 @@ public class SafeBoxRuleServiceImpl implements SafeBoxRuleService {
         return credentials.verify(rule, rawPassword);
     }
 
+    @Override
+    public Mono<String> passwordHash(SafeBoxRule rule) {
+        return credentials.passwordHash(rule);
+    }
+
     public Optional<SafeBoxRule> selectBestMatchedRule(Collection<SafeBoxRule> rules, String path) {
         return selectBestMatchedRule(rules, path, null);
     }

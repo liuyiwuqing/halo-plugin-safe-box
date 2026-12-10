@@ -49,7 +49,7 @@ public class SafeBoxRule extends AbstractExtension {
         @Schema(description = "是否启用")
         private Boolean enabled;
 
-        @Schema(description = "保护对象类型，缺省时按 ATTACHMENT 兼容旧规则")
+        @Schema(description = "保护对象类型，缺省为 ATTACHMENT")
         private SafeBoxRuleTargetType targetType;
 
         @Schema(description = "保护路径，支持父路径覆盖子路径，也支持 *、** 和 ? 通配符")

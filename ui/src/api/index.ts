@@ -92,3 +92,32 @@ export async function previewSafeBoxRuleMatch(path: string, targetType?: SafeBox
   })
   return data as SafeBoxRuleMatchPreview
 }
+
+export interface SafeBoxUrlPwdRequest {
+  path: string
+}
+
+export interface SafeBoxUrlPwdCreated {
+  token: string
+  url: string
+}
+
+export async function createSafeBoxUrlPwd(request: SafeBoxUrlPwdRequest) {
+  const { data } = await axiosInstance.post(
+    '/apis/console.safebox.muyin.site/v1alpha1/url-pwd/create',
+    request,
+  )
+  return data as SafeBoxUrlPwdCreated
+}
+
+/** 查询 URL 密码模式是否已启用。 */
+export async function fetchUrlPwdEnabled(): Promise<boolean> {
+  try {
+    const { data } = await axiosInstance.get<{ enabled: boolean }>(
+      '/apis/console.safebox.muyin.site/v1alpha1/url-pwd/config',
+    )
+    return data?.enabled === true
+  } catch {
+    return false
+  }
+}

@@ -40,6 +40,7 @@ import site.muyin.safebox.service.SafeBoxRuleService;
 import site.muyin.safebox.util.PathPatternMatcher;
 
 import static run.halo.app.extension.index.query.Queries.equal;
+import static run.halo.app.extension.index.query.Queries.isNull;
 
 /** 临时授权在每次访问时重新验证，可独立撤销且不会扩大规则授予的范围。 */
 @Service
@@ -125,6 +126,8 @@ public class SafeBoxGrantServiceImpl implements SafeBoxGrantService {
         if (StringUtils.hasText(ruleName)) {
             options.andQuery(equal("spec.ruleName", ruleName));
         }
+        // 排除 Halo 异步删除中、仍带 deletionTimestamp 的记录。
+        options.andQuery(isNull("metadata.deletionTimestamp"));
         return client.listBy(SafeBoxGrant.class, options.build(),
             PageRequestImpl.of(Math.max(1, page), Math.max(1, Math.min(100, size)),
                 Sort.by(Sort.Order.desc("metadata.creationTimestamp"))));
@@ -143,6 +146,22 @@ public class SafeBoxGrantServiceImpl implements SafeBoxGrantService {
                     return client.update(updated);
                 }))
             .retryWhen(conflictRetry());
+    }
+
+    @Override
+    public Mono<Void> delete(String name) {
+        return Mono.defer(() -> fetchGrant(name)
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "授权不存在")))
+                .flatMap(grant -> {
+                    if (grant.getSpec() == null || !Boolean.TRUE.equals(grant.getSpec().getRevoked())) {
+                        return Mono.error(
+                            new ResponseStatusException(HttpStatus.BAD_REQUEST, "仅可删除已撤销的授权"));
+                    }
+                    return client.fetch(Secret.class, secretName(name))
+                        .flatMap(secret -> client.delete(secret))
+                        .then(client.delete(grant));
+                }))
+            .then();
     }
 
     @Override

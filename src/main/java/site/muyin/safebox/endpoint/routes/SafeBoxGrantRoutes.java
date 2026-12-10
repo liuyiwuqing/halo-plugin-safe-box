@@ -51,6 +51,11 @@ public class SafeBoxGrantRoutes {
                 .parameter(parameterBuilder().name("name").in(ParameterIn.PATH).required(true)
                     .implementation(String.class))
                 .response(responseBuilder().implementation(SafeBoxGrant.class)))
+            .DELETE("/{name}/delete", this::delete, builder -> builder
+                .operationId("safebox-grant-delete").description("删除已撤销的授权")
+                .tag(CONSOLE_TAG)
+                .parameter(parameterBuilder().name("name").in(ParameterIn.PATH).required(true)
+                    .implementation(String.class)))
             .build();
     }
 
@@ -71,6 +76,11 @@ public class SafeBoxGrantRoutes {
     private Mono<ServerResponse> revoke(ServerRequest request) {
         return grantService.revoke(request.pathVariable("name"))
             .flatMap(result -> ServerResponse.ok().header("Cache-Control", "no-store").bodyValue(result));
+    }
+
+    private Mono<ServerResponse> delete(ServerRequest request) {
+        return grantService.delete(request.pathVariable("name"))
+            .then(ServerResponse.noContent().build());
     }
 
     private static int number(ServerRequest request, String name, int fallback) {
