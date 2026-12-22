@@ -3,7 +3,13 @@ import { computed, onScopeDispose, ref } from 'vue'
 import { Dialog, Toast, VButton, VModal } from '@halo-dev/components'
 import type { SafeBoxRule } from '../../api'
 import type { SafeBoxGrant, SafeBoxGrantCreated } from '../../api/generated'
-import { createGrant, deleteGrant, listGrants, revokeGrant, revokeRuleAccess } from '../../api/grants'
+import {
+  createGrant,
+  deleteGrant,
+  listGrants,
+  revokeGrant,
+  revokeRuleAccess,
+} from '../../api/grants'
 
 const props = defineProps<{ rule: SafeBoxRule }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -217,12 +223,13 @@ onScopeDispose(() => {
 </script>
 
 <template>
-  <VButton size="sm" type="secondary" @click="open">分享与授权</VButton>
+  <VButton size="sm" color="neutral" variant="solid" @click="open">分享与授权</VButton>
   <VModal
-    :visible="visible"
+    v-model:visible="visible"
     :title="`${rule.spec.displayName} · 分享与授权`"
     :width="800"
     :layer-closable="!busy"
+    :before-close="() => !busy"
     @close="close"
   >
     <div class="safebox-access">
@@ -274,7 +281,7 @@ onScopeDispose(() => {
           <div class="safebox-access__actions">
             <span class="safebox-access__actions-hint">创建后请立即复制，凭据不会再次展示。</span>
             <VButton
-              type="primary"
+              color="primary"
               :disabled="busy || rule.spec.enabled === false"
               :loading="saving"
               @click="create"
@@ -289,10 +296,15 @@ onScopeDispose(() => {
           </p>
           <textarea :value="credential" readonly aria-label="新建授权凭据" rows="3" />
           <div class="safebox-access__result-actions">
-            <VButton size="sm" type="secondary" :disabled="busy" @click="created = undefined"
+            <VButton
+              size="sm"
+              color="neutral"
+              variant="solid"
+              :disabled="busy"
+              @click="created = undefined"
               >已保存，继续创建</VButton
             >
-            <VButton size="sm" type="primary" @click="copy">复制</VButton>
+            <VButton size="sm" color="primary" @click="copy">复制</VButton>
           </div>
         </div>
       </section>
@@ -341,7 +353,7 @@ onScopeDispose(() => {
               <VButton
                 v-if="status(grant) === '有效'"
                 size="sm"
-                type="danger"
+                color="danger"
                 :disabled="busy"
                 :loading="revokingName === grant.metadata.name"
                 @click="revoke(grant)"
@@ -350,7 +362,8 @@ onScopeDispose(() => {
               <VButton
                 v-else
                 size="sm"
-                type="secondary"
+                color="neutral"
+                variant="solid"
                 :disabled="busy"
                 :loading="deletingName === grant.metadata.name"
                 @click="remove(grant)"
@@ -378,13 +391,13 @@ onScopeDispose(() => {
       <div class="safebox-access__footer">
         <VButton
           v-permission="['plugin:safebox:rule:manage']"
-          type="danger"
+          color="danger"
           :disabled="busy"
           :loading="revokingAll"
           @click="revokeAll"
           >撤销全部已有授权</VButton
         >
-        <VButton type="secondary" :disabled="busy" @click="close">关闭</VButton>
+        <VButton color="neutral" variant="solid" :disabled="busy" @click="close">关闭</VButton>
       </div>
     </template>
   </VModal>
@@ -394,16 +407,16 @@ onScopeDispose(() => {
 .safebox-access {
   display: grid;
   gap: 14px;
-  color: #111827;
+  color: var(--ui-color-foreground);
 }
 
 .safebox-access__card {
   display: grid;
   gap: 14px;
   padding: 14px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-color-surface-fill);
   border-radius: 10px;
-  background: #ffffff;
+  background: var(--ui-color-surface);
 }
 
 .safebox-access__card-head {
@@ -428,16 +441,16 @@ onScopeDispose(() => {
   margin: 2px 0 0;
   font-size: 12px;
   line-height: 18px;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
 }
 
 .safebox-access__tag {
   flex: 0 0 auto;
   padding: 1px 8px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-color-surface-fill);
   border-radius: 999px;
-  background: #f9fafb;
-  color: #6b7280;
+  background: var(--ui-color-surface-subtle);
+  color: var(--ui-color-foreground-muted);
   font-size: 12px;
   line-height: 18px;
   white-space: nowrap;
@@ -446,10 +459,10 @@ onScopeDispose(() => {
 .safebox-access__notice {
   margin: 0;
   padding: 8px 10px;
-  border: 1px solid #fde68a;
+  border: 1px solid color-mix(in oklab, var(--ui-color-warning) 12%, transparent);
   border-radius: 8px;
-  background: #fffbeb;
-  color: #92400e;
+  background: color-mix(in oklab, var(--ui-color-warning) 12%, transparent);
+  color: var(--ui-color-warning);
   font-size: 12px;
   line-height: 18px;
 }
@@ -472,7 +485,7 @@ onScopeDispose(() => {
 }
 
 .safebox-access__field-label {
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
   font-size: 12px;
   font-weight: 600;
   line-height: 18px;
@@ -484,10 +497,10 @@ onScopeDispose(() => {
   min-width: 0;
   height: 36px;
   padding: 0 10px;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--ui-color-border-strong);
   border-radius: 6px;
-  background: #ffffff;
-  color: #111827;
+  background: var(--ui-color-surface);
+  color: var(--ui-color-foreground);
   font: inherit;
   font-size: 13px;
   outline: none;
@@ -507,14 +520,14 @@ onScopeDispose(() => {
 
 .safebox-access__field input:focus,
 .safebox-access__field select:focus {
-  border-color: #0f766e;
-  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
+  border-color: var(--ui-color-primary);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
 }
 
 .safebox-access__field input:disabled,
 .safebox-access__field select:disabled {
-  background: #f9fafb;
-  color: #9ca3af;
+  background: var(--ui-color-surface-subtle);
+  color: var(--ui-color-foreground-subtle);
   cursor: not-allowed;
 }
 
@@ -525,11 +538,11 @@ onScopeDispose(() => {
   gap: 12px;
   flex-wrap: wrap;
   padding-top: 12px;
-  border-top: 1px dashed #e5e7eb;
+  border-top: 1px dashed var(--ui-color-surface-fill);
 }
 
 .safebox-access__actions-hint {
-  color: #9ca3af;
+  color: var(--ui-color-foreground-subtle);
   font-size: 12px;
   line-height: 18px;
 }
@@ -538,14 +551,14 @@ onScopeDispose(() => {
   display: grid;
   gap: 10px;
   padding: 12px;
-  border: 1px solid #a7f3d0;
+  border: 1px solid color-mix(in oklab, var(--ui-color-success) 12%, transparent);
   border-radius: 8px;
-  background: #f0fdfa;
+  background: color-mix(in oklab, var(--ui-color-success) 8%, transparent);
 }
 
 .safebox-access__result-title {
   margin: 0;
-  color: #0f766e;
+  color: var(--ui-color-primary);
   font-size: 12px;
   font-weight: 600;
   line-height: 18px;
@@ -554,10 +567,10 @@ onScopeDispose(() => {
 .safebox-access__result textarea {
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid #99f6e4;
+  border: 1px solid color-mix(in oklab, var(--ui-color-success) 30%, transparent);
   border-radius: 6px;
-  background: #ffffff;
-  color: #111827;
+  background: var(--ui-color-surface);
+  color: var(--ui-color-foreground);
   font-family:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
     monospace;
@@ -582,18 +595,18 @@ onScopeDispose(() => {
   gap: 10px;
   margin: 0;
   padding: 14px;
-  border: 1px dashed #cbd5e1;
+  border: 1px dashed var(--ui-color-border-strong);
   border-radius: 8px;
-  background: #f8fafc;
-  color: #64748b;
+  background: var(--ui-color-surface-subtle);
+  color: var(--ui-color-foreground-muted);
   font-size: 13px;
   line-height: 20px;
 }
 
 .safebox-access__placeholder--error {
-  border-color: #fecaca;
-  background: #fef2f2;
-  color: #991b1b;
+  border-color: color-mix(in oklab, var(--ui-color-danger) 12%, transparent);
+  background: color-mix(in oklab, var(--ui-color-danger) 12%, transparent);
+  color: var(--ui-color-danger);
 }
 
 .safebox-access__grants {
@@ -612,9 +625,9 @@ onScopeDispose(() => {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-color-surface-fill);
   border-radius: 8px;
-  background: #fcfcfd;
+  background: var(--ui-color-surface);
 }
 
 .safebox-access__grant-main {
@@ -626,24 +639,24 @@ onScopeDispose(() => {
 .safebox-access__grant-title {
   justify-self: start;
   padding: 1px 8px;
-  border: 1px solid #a7f3d0;
+  border: 1px solid color-mix(in oklab, var(--ui-color-success) 12%, transparent);
   border-radius: 999px;
-  background: #ecfdf5;
-  color: #047857;
+  background: color-mix(in oklab, var(--ui-color-success) 12%, transparent);
+  color: var(--ui-color-success);
   font-size: 12px;
   font-weight: 650;
   line-height: 18px;
 }
 
 .safebox-access__grant-title--muted {
-  border-color: #e5e7eb;
-  background: #f3f4f6;
-  color: #6b7280;
+  border-color: var(--ui-color-surface-fill);
+  background: var(--ui-color-surface-muted);
+  color: var(--ui-color-foreground-muted);
 }
 
 .safebox-access__grant-path {
   overflow-wrap: anywhere;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
   font-family:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
     monospace;
@@ -655,7 +668,7 @@ onScopeDispose(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 12px;
-  color: #9ca3af;
+  color: var(--ui-color-foreground-subtle);
   font-size: 12px;
   line-height: 18px;
 }
@@ -673,7 +686,7 @@ onScopeDispose(() => {
 }
 
 .safebox-access__pagination-text {
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 18px;

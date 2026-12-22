@@ -60,7 +60,13 @@ function generate() {
         <IconEye v-else />
       </button>
     </div>
-    <VButton class="safebox-signature-key__generate" size="sm" type="secondary" @click="generate">
+    <VButton
+      class="safebox-signature-key__generate"
+      size="sm"
+      color="neutral"
+      variant="solid"
+      @click="generate"
+    >
       <template #icon>
         <IconRefreshLine />
       </template>
@@ -71,30 +77,13 @@ function generate() {
 
 <style scoped>
 /*
- * 配色全部走变量，浅色/深色只切换变量值。
- * Halo 控制台的深色模式是在 <html> 上挂 .dark，所以这里用 .dark 祖先选择器覆盖，
- * 不依赖 Tailwind（本插件没有引入 Tailwind）。
+ * Halo 2.28：颜色直接取宿主设计变量 --ui-color-*，浅色/深色外观由宿主切换变量值，
+ * 插件不再自建调色板，也不需要 .dark 覆盖（宿主用 [data-theme="dark"] 标记外观）。
  */
 .safebox-signature-key {
-  --safebox-key-text: #111827;
-  --safebox-key-bg: #fff;
-  --safebox-key-border: #d1d5db;
-  --safebox-key-placeholder: #9ca3af;
-  --safebox-key-disabled-bg: #f9fafb;
-  --safebox-key-disabled-text: #9ca3af;
-
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.dark .safebox-signature-key {
-  --safebox-key-text: #e5e7eb;
-  --safebox-key-bg: #1f2937;
-  --safebox-key-border: #374151;
-  --safebox-key-placeholder: #6b7280;
-  --safebox-key-disabled-bg: #111827;
-  --safebox-key-disabled-text: #6b7280;
 }
 
 .safebox-signature-key__field {
@@ -111,9 +100,9 @@ function generate() {
   height: 36px;
   /* 右侧留出眼睛按钮的位置 */
   padding: 0 34px 0 12px;
-  color: var(--safebox-key-text);
-  background: var(--safebox-key-bg);
-  border: 1px solid var(--safebox-key-border);
+  color: var(--ui-color-foreground);
+  background: var(--ui-color-surface);
+  border: 1px solid var(--ui-color-border-strong);
   border-radius: 6px;
   outline: none;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -123,19 +112,18 @@ function generate() {
     box-shadow 0.15s ease;
 }
 
-/* 焦点色跟随站点主题色（Halo 控制台的 --colors-primary，值为 RGB 三元组）。 */
 .safebox-signature-key__input:focus {
-  border-color: rgb(var(--colors-primary, 5 150 105));
-  box-shadow: 0 0 0 3px rgb(var(--colors-primary, 5 150 105) / 0.16);
+  border-color: var(--ui-color-primary);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ui-color-primary) 16%, transparent);
 }
 
 .safebox-signature-key__input::placeholder {
-  color: var(--safebox-key-placeholder);
+  color: var(--ui-color-foreground-subtle);
 }
 
 .safebox-signature-key__input:disabled {
-  background: var(--safebox-key-disabled-bg);
-  color: var(--safebox-key-disabled-text);
+  background: var(--ui-color-surface-subtle);
+  color: var(--ui-color-foreground-subtle);
   cursor: not-allowed;
 }
 
@@ -150,7 +138,7 @@ function generate() {
   height: 24px;
   padding: 0;
   transform: translateY(-50%);
-  color: var(--safebox-key-placeholder);
+  color: var(--ui-color-foreground-subtle);
   background: transparent;
   border: 0;
   border-radius: 4px;
@@ -161,12 +149,12 @@ function generate() {
 }
 
 .safebox-signature-key__reveal:hover:not(:disabled) {
-  color: var(--safebox-key-text);
-  background: var(--safebox-key-disabled-bg);
+  color: var(--ui-color-foreground);
+  background: var(--ui-color-surface-subtle);
 }
 
 .safebox-signature-key__reveal:focus-visible {
-  outline: 2px solid rgb(var(--colors-primary, 5 150 105));
+  outline: 2px solid var(--ui-color-primary);
   outline-offset: 1px;
 }
 

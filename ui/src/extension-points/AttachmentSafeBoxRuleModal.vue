@@ -267,7 +267,8 @@ function getErrorMessage(error: unknown, fallback: string) {
               <VButton
                 v-if="hasExactExistingRule"
                 size="sm"
-                type="secondary"
+                color="neutral"
+                variant="solid"
                 @click="editExistingRule"
                 >编辑已有规则</VButton
               >
@@ -431,8 +432,8 @@ function getErrorMessage(error: unknown, fallback: string) {
 
     <template #footer>
       <div class="safe-box-attachment-modal__footer">
-        <VButton type="secondary" @click="handleClose">取消</VButton>
-        <VButton :disabled="submitDisabled" :loading="saving" type="primary" @click="handleSubmit">
+        <VButton color="neutral" variant="solid" @click="handleClose">取消</VButton>
+        <VButton :disabled="submitDisabled" :loading="saving" color="primary" @click="handleSubmit">
           {{ hasExactExistingRule ? '已存在规则' : '创建规则' }}
         </VButton>
       </div>
@@ -445,7 +446,7 @@ function getErrorMessage(error: unknown, fallback: string) {
   display: flex;
   flex-direction: column;
   gap: 18px;
-  color: #111827;
+  color: var(--ui-color-foreground);
 }
 
 .safe-box-attachment-modal__summary {
@@ -454,9 +455,9 @@ function getErrorMessage(error: unknown, fallback: string) {
   align-items: center;
   gap: 14px;
   padding: 14px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-color-surface-fill);
   border-radius: 8px;
-  background: #f9fafb;
+  background: var(--ui-color-surface-subtle);
 }
 
 .safe-box-attachment-modal__icon {
@@ -465,8 +466,8 @@ function getErrorMessage(error: unknown, fallback: string) {
   height: 44px;
   place-items: center;
   border-radius: 8px;
-  color: #0f766e;
-  background: #ccfbf1;
+  color: var(--ui-color-primary);
+  background: color-mix(in oklab, var(--ui-color-success) 14%, transparent);
 }
 
 .safe-box-attachment-modal__icon svg {
@@ -481,7 +482,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 .safe-box-attachment-modal__eyebrow {
   font-size: 12px;
   line-height: 18px;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
 }
 
 .safe-box-attachment-modal__title {
@@ -499,7 +500,7 @@ function getErrorMessage(error: unknown, fallback: string) {
   overflow-wrap: anywhere;
   font-size: 12px;
   line-height: 18px;
-  color: #4b5563;
+  color: var(--ui-color-foreground-secondary);
 }
 
 .safe-box-attachment-modal__section {
@@ -519,7 +520,7 @@ function getErrorMessage(error: unknown, fallback: string) {
   margin: 2px 0 0;
   font-size: 12px;
   line-height: 18px;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
 }
 
 .safe-box-access-methods {
@@ -535,14 +536,14 @@ function getErrorMessage(error: unknown, fallback: string) {
   padding: 12px;
   text-align: left;
   cursor: pointer;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-color-surface-fill);
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--ui-color-surface);
 }
 
 .safe-box-access-method--active {
-  border-color: #0f766e;
-  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
+  border-color: var(--ui-color-primary);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
 }
 
 .safe-box-access-method__label {
@@ -554,7 +555,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 .safe-box-access-method__description {
   font-size: 12px;
   line-height: 18px;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
 }
 
 .safe-box-attachment-preview {
@@ -579,32 +580,32 @@ function getErrorMessage(error: unknown, fallback: string) {
 .safe-box-attachment-preview__notice {
   margin: 0;
   padding: 11px 12px;
-  border: 1px dashed #cbd5e1;
-  background: #f8fafc;
-  color: #64748b;
+  border: 1px dashed var(--ui-color-border-strong);
+  background: var(--ui-color-surface-subtle);
+  color: var(--ui-color-foreground-muted);
   font-size: 13px;
   line-height: 20px;
 }
 
 .safe-box-attachment-preview__notice--error {
-  border-color: #fecaca;
-  background: #fef2f2;
-  color: #991b1b;
+  border-color: color-mix(in oklab, var(--ui-color-danger) 12%, transparent);
+  background: color-mix(in oklab, var(--ui-color-danger) 12%, transparent);
+  color: var(--ui-color-danger);
 }
 
 .safe-box-attachment-preview__warning {
   display: grid;
   gap: 3px;
   padding: 12px;
-  border: 1px solid #f59e0b;
-  background: #fffbeb;
-  color: #92400e;
+  border: 1px solid var(--ui-color-warning);
+  background: color-mix(in oklab, var(--ui-color-warning) 12%, transparent);
+  color: var(--ui-color-warning);
   font-size: 13px;
   line-height: 20px;
 }
 
 .safe-box-attachment-preview__warning strong {
-  color: #78350f;
+  color: var(--ui-color-warning);
   font-weight: 700;
 }
 
@@ -613,18 +614,18 @@ function getErrorMessage(error: unknown, fallback: string) {
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(120px, 0.6fr);
   gap: 10px;
   padding: 12px;
-  border: 1px solid #bfdbfe;
-  background: #f8fbff;
+  border: 1px solid color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
+  background: var(--ui-color-surface-subtle);
 }
 
 .safe-box-attachment-preview__summary--empty {
-  border-color: #e2e8f0;
-  background: #f8fafc;
+  border-color: var(--ui-color-surface-fill);
+  background: var(--ui-color-surface-subtle);
 }
 
 .safe-box-attachment-preview__label {
   display: block;
-  color: #64748b;
+  color: var(--ui-color-foreground-muted);
   font-size: 12px;
   line-height: 17px;
 }
@@ -636,7 +637,7 @@ function getErrorMessage(error: unknown, fallback: string) {
   max-width: 100%;
   margin-top: 4px;
   overflow: hidden;
-  color: #111827;
+  color: var(--ui-color-foreground);
   font-size: 13px;
   line-height: 19px;
   text-overflow: ellipsis;
@@ -660,13 +661,13 @@ function getErrorMessage(error: unknown, fallback: string) {
   grid-template-columns: minmax(0, 1fr) minmax(220px, 0.62fr);
   gap: 12px;
   padding: 12px;
-  border: 1px solid #e5e7eb;
-  background: #fcfcfd;
+  border: 1px solid var(--ui-color-surface-fill);
+  background: var(--ui-color-surface);
 }
 
 .safe-box-attachment-preview__item--final {
-  border-color: #bbf7d0;
-  background: #f0fdf4;
+  border-color: color-mix(in oklab, var(--ui-color-success) 12%, transparent);
+  background: color-mix(in oklab, var(--ui-color-success) 8%, transparent);
 }
 
 .safe-box-attachment-preview__item-main {
@@ -688,10 +689,10 @@ function getErrorMessage(error: unknown, fallback: string) {
   min-width: 30px;
   height: 24px;
   padding: 0 7px;
-  border: 1px solid #bfdbfe;
+  border: 1px solid color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
   border-radius: 999px;
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
+  color: var(--ui-color-primary);
   font-size: 12px;
   font-weight: 700;
   line-height: 1;
@@ -700,7 +701,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 .safe-box-attachment-preview__name {
   margin: 0;
   overflow: hidden;
-  color: #111827;
+  color: var(--ui-color-foreground);
   font-size: 13px;
   font-weight: 650;
   line-height: 20px;
@@ -712,14 +713,14 @@ function getErrorMessage(error: unknown, fallback: string) {
   display: block;
   margin-top: 8px;
   overflow-wrap: anywhere;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
   font-size: 12px;
   line-height: 18px;
 }
 
 .safe-box-attachment-preview__description {
   margin: 6px 0 0;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   font-size: 12px;
   line-height: 18px;
 }
@@ -736,7 +737,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 }
 
 .safe-box-attachment-preview__meta dt {
-  color: #9ca3af;
+  color: var(--ui-color-foreground-subtle);
   font-size: 12px;
   line-height: 17px;
 }
@@ -744,7 +745,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 .safe-box-attachment-preview__meta dd {
   margin: 4px 0 0;
   overflow: hidden;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
   font-size: 13px;
   line-height: 19px;
   text-overflow: ellipsis;
@@ -765,7 +766,7 @@ function getErrorMessage(error: unknown, fallback: string) {
   font-size: 12px;
   font-weight: 600;
   line-height: 18px;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
 }
 
 .safe-box-field--wide {
@@ -776,10 +777,10 @@ function getErrorMessage(error: unknown, fallback: string) {
 .safe-box-field textarea {
   width: 100%;
   min-width: 0;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--ui-color-border-strong);
   border-radius: 6px;
-  background: #ffffff;
-  color: #111827;
+  background: var(--ui-color-surface);
+  color: var(--ui-color-foreground);
   font: inherit;
   font-weight: 400;
   outline: none;
@@ -810,7 +811,7 @@ function getErrorMessage(error: unknown, fallback: string) {
   height: 30px;
   padding: 0;
   place-items: center;
-  color: #64748b;
+  color: var(--ui-color-foreground-muted);
   cursor: pointer;
   background: transparent;
   border: 0;
@@ -820,8 +821,8 @@ function getErrorMessage(error: unknown, fallback: string) {
 
 .safe-box-password-input__toggle:hover,
 .safe-box-password-input__toggle:focus-visible {
-  color: #0f766e;
-  background: #ecfdf5;
+  color: var(--ui-color-primary);
+  background: color-mix(in oklab, var(--ui-color-success) 12%, transparent);
   outline: none;
 }
 
@@ -837,8 +838,8 @@ function getErrorMessage(error: unknown, fallback: string) {
 
 .safe-box-field input:focus,
 .safe-box-field textarea:focus {
-  border-color: #0f766e;
-  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
+  border-color: var(--ui-color-primary);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
 }
 
 .safe-box-check {
@@ -848,13 +849,13 @@ function getErrorMessage(error: unknown, fallback: string) {
   gap: 8px;
   font-size: 13px;
   line-height: 20px;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
 }
 
 .safe-box-check input {
   width: 16px;
   height: 16px;
-  accent-color: #0f766e;
+  accent-color: var(--ui-color-primary);
 }
 
 .safe-box-attachment-modal__footer {

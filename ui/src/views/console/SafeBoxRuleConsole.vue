@@ -938,7 +938,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="safe-box-console__actions">
-        <VButton :loading="loading" type="secondary" @click="refreshRuleState">
+        <VButton :loading="loading" color="neutral" variant="solid" @click="refreshRuleState">
           <template #icon>
             <IconRefreshLine />
           </template>
@@ -946,7 +946,7 @@ onBeforeUnmount(() => {
         </VButton>
         <VButton
           v-permission="['plugin:safebox:rule:manage']"
-          type="primary"
+          color="primary"
           @click="openCreateRouteRule(selectedRouteRow)"
         >
           <template #icon>
@@ -1019,7 +1019,8 @@ onBeforeUnmount(() => {
           <VButton
             :disabled="!hasPreviewInput"
             :loading="previewLoading"
-            type="secondary"
+            color="neutral"
+            variant="solid"
             @click="fetchMatchPreview"
           >
             <template #icon>
@@ -1155,8 +1156,8 @@ onBeforeUnmount(() => {
               {{ option.label }}
             </option>
           </select>
-          <VButton type="secondary" @click="handleReset">重置</VButton>
-          <VButton type="primary" @click="handleSearch">查询</VButton>
+          <VButton color="neutral" variant="solid" @click="handleReset">重置</VButton>
+          <VButton color="primary" @click="handleSearch">查询</VButton>
         </div>
       </div>
 
@@ -1173,7 +1174,7 @@ onBeforeUnmount(() => {
           <template #actions>
             <VButton
               v-permission="['plugin:safebox:rule:manage']"
-              type="primary"
+              color="primary"
               @click="openCreateRouteRule(null)"
             >
               新建规则
@@ -1287,7 +1288,7 @@ onBeforeUnmount(() => {
                 </div>
                 <VButton
                   v-permission="['plugin:safebox:rule:manage']"
-                  type="primary"
+                  color="primary"
                   @click="openCreateRouteRule(selectedRouteRow)"
                 >
                   <template #icon>
@@ -1319,7 +1320,7 @@ onBeforeUnmount(() => {
                 <template #actions>
                   <VButton
                     v-permission="['plugin:safebox:rule:manage']"
-                    type="primary"
+                    color="primary"
                     @click="openCreateRouteRule(selectedRouteRow)"
                   >
                     新建规则
@@ -1362,7 +1363,7 @@ onBeforeUnmount(() => {
                         :disabled="!selectedRouteSelectedCount || batchDeleting"
                         :loading="batchDeleting"
                         size="sm"
-                        type="danger"
+                        color="danger"
                         @click="confirmBatchDelete"
                       >
                         <template #icon>
@@ -1437,7 +1438,12 @@ onBeforeUnmount(() => {
                             :loading="togglingName === rule.metadata?.name"
                             @change="(enabled) => handleToggle(rule, enabled)"
                           />
-                          <VButton size="sm" type="secondary" @click="openEditModal(rule)">
+                          <VButton
+                            size="sm"
+                            color="neutral"
+                            variant="solid"
+                            @click="openEditModal(rule)"
+                          >
                             <template #icon>
                               <IconRiPencilFill />
                             </template>
@@ -1447,7 +1453,8 @@ onBeforeUnmount(() => {
                             v-if="urlPwdEnabled"
                             :loading="permanentLinkLoadingName === rule.metadata?.name"
                             size="sm"
-                            type="secondary"
+                            color="neutral"
+                            variant="solid"
                             @click="handleCopyPermanentLink(rule)"
                           >
                             <template #icon>
@@ -1459,7 +1466,7 @@ onBeforeUnmount(() => {
                           <VButton
                             :loading="deletingName === rule.metadata?.name"
                             size="sm"
-                            type="danger"
+                            color="danger"
                             @click="confirmDelete(rule)"
                           >
                             <template #icon>
@@ -1735,8 +1742,8 @@ onBeforeUnmount(() => {
             保存后立即生效，已解锁的访客需要重新验证。
           </span>
           <div class="safe-box-rule-form__footer-actions">
-            <VButton type="secondary" @click="closeModal">取消</VButton>
-            <VButton :loading="saving" type="primary" @click="handleSubmit">
+            <VButton color="neutral" variant="solid" @click="closeModal">取消</VButton>
+            <VButton :loading="saving" color="primary" @click="handleSubmit">
               {{ isEditing ? '保存修改' : '创建规则' }}
             </VButton>
           </div>
@@ -1750,7 +1757,7 @@ onBeforeUnmount(() => {
 .safe-box-console {
   min-height: 100%;
   padding: 24px;
-  color: #111827;
+  color: var(--ui-color-foreground);
 }
 
 .safe-box-console__header {
@@ -1773,9 +1780,9 @@ onBeforeUnmount(() => {
   width: 44px;
   height: 44px;
   place-items: center;
-  color: #047857;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
+  color: var(--ui-color-success);
+  background: color-mix(in oklab, var(--ui-color-success) 12%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ui-color-success) 12%, transparent);
   border-radius: 8px;
   flex: 0 0 auto;
 }
@@ -1794,7 +1801,7 @@ onBeforeUnmount(() => {
 
 .safe-box-console__subtitle {
   margin: 4px 0 0;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -1823,7 +1830,7 @@ onBeforeUnmount(() => {
 }
 
 .safe-box-stat__label {
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   font-size: 13px;
 }
 
@@ -1833,15 +1840,15 @@ onBeforeUnmount(() => {
 }
 
 .safe-box-stat__value--success {
-  color: #047857;
+  color: var(--ui-color-success);
 }
 
 .safe-box-stat__value--muted {
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
 }
 
 .safe-box-stat__value--route {
-  color: #1d4ed8;
+  color: var(--ui-color-primary);
 }
 
 .safe-box-match-preview-card {
@@ -1889,20 +1896,20 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 110px;
   align-items: start;
   padding: 12px;
-  color: #374151;
-  background: #f8fbff;
-  border: 1px solid #bfdbfe;
+  color: var(--ui-color-foreground-secondary);
+  background: var(--ui-color-surface-subtle);
+  border: 1px solid color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
   border-radius: 8px;
 }
 
 .safe-box-match-preview__summary--empty {
-  background: #f8fafc;
-  border-color: #e2e8f0;
+  background: var(--ui-color-surface-subtle);
+  border-color: var(--ui-color-surface-fill);
 }
 
 .safe-box-match-preview__label {
   display: block;
-  color: #64748b;
+  color: var(--ui-color-foreground-muted);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -1913,7 +1920,7 @@ onBeforeUnmount(() => {
   max-width: 100%;
   margin-top: 4px;
   overflow: hidden;
-  color: #111827;
+  color: var(--ui-color-foreground);
   font-size: 13px;
   line-height: 1.5;
   text-overflow: ellipsis;
@@ -1936,14 +1943,14 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 1fr) minmax(320px, 0.8fr);
   align-items: start;
   padding: 12px;
-  background: #fcfcfd;
-  border: 1px solid #e5e7eb;
+  background: var(--ui-color-surface);
+  border: 1px solid var(--ui-color-surface-fill);
   border-radius: 8px;
 }
 
 .safe-box-match-preview__item--final {
-  background: #f0fdf4;
-  border-color: #bbf7d0;
+  background: color-mix(in oklab, var(--ui-color-success) 8%, transparent);
+  border-color: color-mix(in oklab, var(--ui-color-success) 12%, transparent);
 }
 
 .safe-box-match-preview__item-main {
@@ -1964,9 +1971,9 @@ onBeforeUnmount(() => {
   min-width: 30px;
   height: 24px;
   padding: 0 7px;
-  color: #1d4ed8;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
+  color: var(--ui-color-primary);
+  background: color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
@@ -1977,7 +1984,7 @@ onBeforeUnmount(() => {
 .safe-box-match-preview__name {
   margin: 0;
   overflow: hidden;
-  color: #111827;
+  color: var(--ui-color-foreground);
   font-size: 14px;
   font-weight: 650;
   line-height: 1.45;
@@ -1997,7 +2004,7 @@ onBeforeUnmount(() => {
 }
 
 .safe-box-match-preview__meta dt {
-  color: #9ca3af;
+  color: var(--ui-color-foreground-subtle);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -2005,7 +2012,7 @@ onBeforeUnmount(() => {
 .safe-box-match-preview__meta dd {
   margin: 4px 0 0;
   overflow: hidden;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
   font-size: 13px;
   line-height: 1.45;
   text-overflow: ellipsis;
@@ -2015,18 +2022,18 @@ onBeforeUnmount(() => {
 .safe-box-match-preview__notice {
   margin: 0;
   padding: 12px;
-  color: #64748b;
-  background: #f8fafc;
-  border: 1px dashed #cbd5e1;
+  color: var(--ui-color-foreground-muted);
+  background: var(--ui-color-surface-subtle);
+  border: 1px dashed var(--ui-color-border-strong);
   border-radius: 8px;
   font-size: 13px;
   line-height: 1.6;
 }
 
 .safe-box-match-preview__notice--error {
-  color: #991b1b;
-  background: #fef2f2;
-  border-color: #fecaca;
+  color: var(--ui-color-danger);
+  background: color-mix(in oklab, var(--ui-color-danger) 12%, transparent);
+  border-color: color-mix(in oklab, var(--ui-color-danger) 12%, transparent);
 }
 
 .safe-box-route-workspace-card {
@@ -2050,7 +2057,7 @@ onBeforeUnmount(() => {
 
 .safe-box-section-heading__description {
   margin: 4px 0 0;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -2060,9 +2067,9 @@ onBeforeUnmount(() => {
   align-content: start;
   gap: 3px;
   padding: 8px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-color-surface-fill);
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--ui-color-surface-subtle);
 }
 
 .safe-box-route-tree__head {
@@ -2070,7 +2077,7 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
   padding: 2px 10px 6px 54px;
-  color: #94a3b8;
+  color: var(--ui-color-foreground-subtle);
   font-size: 11px;
   font-weight: 650;
   line-height: 1.4;
@@ -2096,14 +2103,14 @@ onBeforeUnmount(() => {
 
 .safe-box-route-row:hover,
 .safe-box-route-row:focus-within {
-  border-color: #93c5fd;
-  background: #f8fbff;
+  border-color: color-mix(in oklab, var(--ui-color-primary) 30%, transparent);
+  background: var(--ui-color-surface-subtle);
 }
 
 .safe-box-route-row--active {
-  border-color: #bfdbfe;
-  background: #fff;
-  box-shadow: inset 3px 0 0 #2563eb;
+  border-color: color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
+  background: var(--ui-color-surface);
+  box-shadow: inset 3px 0 0 var(--ui-color-primary);
 }
 
 .safe-box-route-row__toggle,
@@ -2119,7 +2126,7 @@ onBeforeUnmount(() => {
   height: 28px;
   padding: 0;
   place-items: center;
-  color: #64748b;
+  color: var(--ui-color-foreground-muted);
   background: transparent;
   border-radius: 6px;
   cursor: pointer;
@@ -2131,8 +2138,8 @@ onBeforeUnmount(() => {
 
 .safe-box-route-row__toggle:hover,
 .safe-box-route-row__toggle:focus-visible {
-  color: #1d4ed8;
-  background: #e0edff;
+  color: var(--ui-color-primary);
+  background: color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
 }
 
 .safe-box-route-row__toggle::before {
@@ -2176,7 +2183,7 @@ onBeforeUnmount(() => {
 
 .safe-box-route-row__select:focus-visible {
   border-radius: 6px;
-  box-shadow: 0 0 0 3px rgb(37 99 235 / 0.14);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ui-color-primary) 14%, transparent);
 }
 
 .safe-box-route-row__path {
@@ -2189,7 +2196,7 @@ onBeforeUnmount(() => {
   width: 14px;
   height: 1px;
   margin-right: 6px;
-  background: #cbd5e1;
+  background: var(--ui-color-border-strong);
   flex: 0 0 auto;
 }
 
@@ -2203,9 +2210,9 @@ onBeforeUnmount(() => {
   height: 22px;
   margin-right: 8px;
   place-items: center;
-  color: #2563eb;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
+  color: var(--ui-color-primary);
+  background: color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
   border-radius: 6px;
   flex: 0 0 auto;
 }
@@ -2217,7 +2224,7 @@ onBeforeUnmount(() => {
 
 .safe-box-route-row__label {
   overflow: hidden;
-  color: #111827;
+  color: var(--ui-color-foreground);
   font-family:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
     monospace;
@@ -2238,7 +2245,7 @@ onBeforeUnmount(() => {
 }
 
 .safe-box-route-row__count {
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -2253,9 +2260,9 @@ onBeforeUnmount(() => {
 .safe-box-route-detail {
   min-width: 0;
   padding: 16px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-color-surface-fill);
   border-radius: 8px;
-  background: #fff;
+  background: var(--ui-color-surface);
 }
 
 .safe-box-route-detail__head {
@@ -2279,7 +2286,7 @@ onBeforeUnmount(() => {
   height: 22px;
   margin-top: 8px;
   place-items: center;
-  color: #1d4ed8;
+  color: var(--ui-color-primary);
   flex: 0 0 auto;
 }
 
@@ -2290,7 +2297,7 @@ onBeforeUnmount(() => {
 
 .safe-box-route-detail__label {
   display: block;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -2308,7 +2315,7 @@ onBeforeUnmount(() => {
   max-width: 160px;
   padding: 0;
   overflow: hidden;
-  color: #475569;
+  color: var(--ui-color-foreground-secondary);
   font-family:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
     monospace;
@@ -2324,17 +2331,17 @@ onBeforeUnmount(() => {
 
 .safe-box-route-crumbs__item:hover,
 .safe-box-route-crumbs__item:focus-visible {
-  color: #1d4ed8;
+  color: var(--ui-color-primary);
   outline: none;
 }
 
 .safe-box-route-crumbs__item--current {
-  color: #111827;
+  color: var(--ui-color-foreground);
   cursor: default;
 }
 
 .safe-box-route-crumbs__separator {
-  color: #cbd5e1;
+  color: var(--ui-color-border-strong);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -2342,7 +2349,7 @@ onBeforeUnmount(() => {
 .safe-box-route-detail__title {
   margin: 2px 0 0;
   overflow-wrap: anywhere;
-  color: #111827;
+  color: var(--ui-color-foreground);
   font-family:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
     monospace;
@@ -2356,7 +2363,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   margin-top: 8px;
-  color: #64748b;
+  color: var(--ui-color-foreground-muted);
   font-size: 12px;
   line-height: 1.5;
   flex-wrap: wrap;
@@ -2364,8 +2371,8 @@ onBeforeUnmount(() => {
 
 .safe-box-route-detail__context > span {
   padding: 2px 7px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--ui-color-surface-subtle);
+  border: 1px solid var(--ui-color-surface-fill);
   border-radius: 999px;
 }
 
@@ -2399,7 +2406,7 @@ onBeforeUnmount(() => {
   left: 12px;
   width: 16px;
   height: 16px;
-  color: #9ca3af;
+  color: var(--ui-color-foreground-subtle);
   transform: translateY(-50%);
   pointer-events: none;
 }
@@ -2408,9 +2415,9 @@ onBeforeUnmount(() => {
 .safe-box-select,
 .safe-box-textarea {
   width: 100%;
-  color: #111827;
-  background: #fff;
-  border: 1px solid #d1d5db;
+  color: var(--ui-color-foreground);
+  background: var(--ui-color-surface);
+  border: 1px solid var(--ui-color-border-strong);
   border-radius: 6px;
   outline: none;
   transition:
@@ -2449,7 +2456,7 @@ onBeforeUnmount(() => {
   height: 30px;
   padding: 0;
   place-items: center;
-  color: #64748b;
+  color: var(--ui-color-foreground-muted);
   cursor: pointer;
   background: transparent;
   border: 0;
@@ -2459,8 +2466,8 @@ onBeforeUnmount(() => {
 
 .safe-box-password-input__toggle:hover,
 .safe-box-password-input__toggle:focus-visible {
-  color: #047857;
-  background: #ecfdf5;
+  color: var(--ui-color-success);
+  background: color-mix(in oklab, var(--ui-color-success) 12%, transparent);
   outline: none;
 }
 
@@ -2470,7 +2477,7 @@ onBeforeUnmount(() => {
 }
 
 .safe-box-search:focus-within svg {
-  color: #059669;
+  color: var(--ui-color-success);
 }
 
 .safe-box-textarea {
@@ -2482,8 +2489,8 @@ onBeforeUnmount(() => {
 .safe-box-input:focus,
 .safe-box-select:focus,
 .safe-box-textarea:focus {
-  border-color: #059669;
-  box-shadow: 0 0 0 3px rgb(5 150 105 / 0.14);
+  border-color: var(--ui-color-success);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ui-color-success) 14%, transparent);
 }
 
 .safe-box-select {
@@ -2508,9 +2515,9 @@ onBeforeUnmount(() => {
   gap: 10px;
   min-height: 42px;
   padding: 8px 10px;
-  color: #475569;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  color: var(--ui-color-foreground-secondary);
+  background: var(--ui-color-surface-subtle);
+  border: 1px solid var(--ui-color-surface-fill);
   border-radius: 8px;
   flex-wrap: wrap;
 }
@@ -2521,7 +2528,7 @@ onBeforeUnmount(() => {
 
 .safe-box-route-bulkbar__summary {
   margin-left: auto;
-  color: #64748b;
+  color: var(--ui-color-foreground-muted);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -2546,7 +2553,7 @@ onBeforeUnmount(() => {
 
 .safe-box-route-rule-section__title {
   margin: 0;
-  color: #111827;
+  color: var(--ui-color-foreground);
   font-size: 14px;
   font-weight: 650;
   line-height: 1.45;
@@ -2554,16 +2561,16 @@ onBeforeUnmount(() => {
 
 .safe-box-route-rule-section__description {
   margin: 2px 0 0;
-  color: #64748b;
+  color: var(--ui-color-foreground-muted);
   font-size: 12px;
   line-height: 1.5;
 }
 
 .safe-box-route-rule-section__count {
   padding: 2px 7px;
-  color: #475569;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  color: var(--ui-color-foreground-secondary);
+  background: var(--ui-color-surface-subtle);
+  border: 1px solid var(--ui-color-surface-fill);
   border-radius: 999px;
   font-size: 12px;
   line-height: 1.5;
@@ -2574,9 +2581,9 @@ onBeforeUnmount(() => {
 .safe-box-route-rule-empty {
   margin: 0;
   padding: 12px;
-  color: #64748b;
-  background: #f8fafc;
-  border: 1px dashed #cbd5e1;
+  color: var(--ui-color-foreground-muted);
+  background: var(--ui-color-surface-subtle);
+  border: 1px dashed var(--ui-color-border-strong);
   border-radius: 8px;
   font-size: 13px;
   line-height: 1.6;
@@ -2594,14 +2601,14 @@ onBeforeUnmount(() => {
   gap: 14px 18px;
   align-items: start;
   padding: 14px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-color-surface-fill);
   border-radius: 8px;
-  background: #fcfcfd;
+  background: var(--ui-color-surface);
 }
 
 .safe-box-route-rule--inherited {
-  background: #f8fbff;
-  border-color: #bfdbfe;
+  background: var(--ui-color-surface-subtle);
+  border-color: color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
 }
 
 .safe-box-route-rule__main {
@@ -2620,7 +2627,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 7px;
   min-width: 0;
-  color: #475569;
+  color: var(--ui-color-foreground-secondary);
   font-size: 12px;
   line-height: 1.5;
   cursor: pointer;
@@ -2630,7 +2637,7 @@ onBeforeUnmount(() => {
   width: 15px;
   height: 15px;
   margin: 0;
-  accent-color: #2563eb;
+  accent-color: var(--ui-color-primary);
   cursor: pointer;
   flex: 0 0 auto;
 }
@@ -2667,9 +2674,9 @@ onBeforeUnmount(() => {
 
 .safe-box-route-rule__hit {
   padding: 2px 7px;
-  color: #475569;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  color: var(--ui-color-foreground-secondary);
+  background: var(--ui-color-surface-subtle);
+  border: 1px solid var(--ui-color-surface-fill);
   border-radius: 999px;
   font-size: 12px;
   font-weight: 650;
@@ -2679,22 +2686,22 @@ onBeforeUnmount(() => {
 }
 
 .safe-box-route-rule__hit--final {
-  color: #065f46;
-  background: #ecfdf5;
-  border-color: #a7f3d0;
+  color: var(--ui-color-success);
+  background: color-mix(in oklab, var(--ui-color-success) 12%, transparent);
+  border-color: color-mix(in oklab, var(--ui-color-success) 12%, transparent);
 }
 
 .safe-box-route-rule__hit--inactive {
-  color: #64748b;
-  background: #f1f5f9;
-  border-color: #e2e8f0;
+  color: var(--ui-color-foreground-muted);
+  background: var(--ui-color-surface-muted);
+  border-color: var(--ui-color-surface-fill);
 }
 
 .safe-box-route-rule__target {
   padding: 2px 7px;
-  color: #1d4ed8;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
+  color: var(--ui-color-primary);
+  background: color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
   border-radius: 999px;
   font-size: 12px;
   font-weight: 650;
@@ -2705,7 +2712,7 @@ onBeforeUnmount(() => {
 
 .safe-box-route-rule__description {
   margin: 8px 0 0;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -2716,9 +2723,9 @@ onBeforeUnmount(() => {
   margin-top: 10px;
   padding: 3px 7px;
   overflow: hidden;
-  color: #0f2f57;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
+  color: var(--ui-color-foreground);
+  background: color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ui-color-primary) 12%, transparent);
   border-radius: 6px;
   font-family:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
@@ -2742,7 +2749,7 @@ onBeforeUnmount(() => {
 }
 
 .safe-box-route-rule__meta dt {
-  color: #9ca3af;
+  color: var(--ui-color-foreground-subtle);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -2750,7 +2757,7 @@ onBeforeUnmount(() => {
 .safe-box-route-rule__meta dd {
   margin: 4px 0 0;
   overflow: hidden;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
   font-size: 13px;
   line-height: 1.45;
   text-overflow: ellipsis;
@@ -2770,13 +2777,13 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   font-size: 13px;
   padding-top: 16px;
 }
 
 .safe-box-workspace-footer__warning {
-  color: #b45309;
+  color: var(--ui-color-warning);
 }
 
 .safe-box-form {
@@ -2800,22 +2807,22 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
   font-size: 13px;
   font-weight: 550;
 }
 
 .safe-box-field__label small,
 .safe-box-field__help {
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   font-size: 12px;
   font-weight: 400;
 }
 
 .safe-box-field__help code {
   padding: 1px 4px;
-  color: #047857;
-  background: #ecfdf5;
+  color: var(--ui-color-success);
+  background: color-mix(in oklab, var(--ui-color-success) 12%, transparent);
   border-radius: 4px;
 }
 
@@ -2827,9 +2834,9 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 12px;
   padding: 14px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-color-surface-fill);
   border-radius: 10px;
-  background: #ffffff;
+  background: var(--ui-color-surface);
 }
 
 .safe-box-rule-form__head {
@@ -2841,7 +2848,7 @@ onBeforeUnmount(() => {
 
 .safe-box-rule-form__head h4 {
   margin: 0;
-  color: #111827;
+  color: var(--ui-color-foreground);
   font-size: 14px;
   font-weight: 650;
   line-height: 22px;
@@ -2849,7 +2856,7 @@ onBeforeUnmount(() => {
 
 .safe-box-rule-form__head p {
   margin: 2px 0 0;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   font-size: 12px;
   line-height: 18px;
 }
@@ -2857,9 +2864,9 @@ onBeforeUnmount(() => {
 .safe-box-rule-form__tag {
   flex: 0 0 auto;
   padding: 1px 8px;
-  color: #047857;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
+  color: var(--ui-color-success);
+  background: color-mix(in oklab, var(--ui-color-success) 12%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ui-color-success) 12%, transparent);
   border-radius: 999px;
   font-size: 12px;
   line-height: 18px;
@@ -2871,7 +2878,7 @@ onBeforeUnmount(() => {
 }
 
 .safe-box-rule-form .safe-box-field__label {
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
   font-size: 12px;
   font-weight: 600;
   line-height: 18px;
@@ -2910,9 +2917,9 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-color-surface-fill);
   border-radius: 8px;
-  background: #f9fafb;
+  background: var(--ui-color-surface-subtle);
 }
 
 .safe-box-rule-form__switch-text {
@@ -2921,7 +2928,7 @@ onBeforeUnmount(() => {
 }
 
 .safe-box-rule-form__switch-text small {
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   font-size: 12px;
   font-weight: 400;
   line-height: 18px;
@@ -2932,7 +2939,7 @@ onBeforeUnmount(() => {
 }
 
 .safe-box-rule-form__footer-hint {
-  color: #9ca3af;
+  color: var(--ui-color-foreground-subtle);
   font-size: 12px;
   line-height: 18px;
 }
