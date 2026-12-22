@@ -4,7 +4,7 @@ metadata:
   name: PluginSafeBox
 spec:
   enabled: true
-  requires: ">=2.27.0"
+  requires: ">=2.28.0"
   version: "1.1.0"
   author:
     name: Lywq
