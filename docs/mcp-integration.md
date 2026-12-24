@@ -35,3 +35,9 @@
 ## 未暴露的能力
 
 - 浏览器侧解锁、Cookie 登录、分享/访问码兑换等交互流程继续由公开路由与过滤器提供；访问码兑换依赖请求态，不适合无状态 MCP 工具。
+
+## 验证
+
+```bash
+./gradlew test --tests 'site.muyin.safebox.*' -x processResources -x processUiResources
+```
